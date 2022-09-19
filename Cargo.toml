@@ -1,0 +1,24 @@
+[package]
+name = "mtk"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+winit = "0.26.1"
+glyph_brush = "0.7.3"
+cgmath = "0.18.0"
+
+[dependencies.wgpu]
+version = "0.12.0"
+features = ["spirv"]
+
+[dependencies.tokio]
+version = "1"
+features = ["rt-multi-thread", "macros"]
+
+[dependencies.bytemuck]
+version = "1.9.1"
+features = ["derive"]
+
+[build-dependencies]
+shaderc = "0.7.4"

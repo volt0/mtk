@@ -1,2 +1,2 @@
-pub mod graphics;
+pub mod gpu;
 pub mod gui;

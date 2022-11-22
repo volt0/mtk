@@ -1,6 +1,6 @@
 use std::rc::Rc;
 
-use crate::graphics::{ApplicationGraphics, WindowGraphics};
+use crate::gpu::{ApplicationGraphics, WindowGraphics};
 use winit::dpi::PhysicalSize;
 use winit::event_loop::EventLoop;
 use winit::window::{WindowBuilder, WindowId};

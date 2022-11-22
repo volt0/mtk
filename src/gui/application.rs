@@ -6,7 +6,7 @@ use winit::event::{Event, WindowEvent};
 use winit::event_loop::{ControlFlow, EventLoop};
 use winit::window::WindowId;
 
-use crate::graphics::ApplicationGraphics;
+use crate::gpu::ApplicationGraphics;
 
 use super::window::WindowInner;
 use super::{Window, WindowOptions};

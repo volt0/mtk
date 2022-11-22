@@ -1,5 +1,6 @@
 use std::cell::RefCell;
 use std::rc::Rc;
+use wgpu::CompositeAlphaMode;
 
 use winit::window::Window;
 
@@ -65,7 +66,7 @@ impl ApplicationGraphics {
         let inner_ref = self.inner.borrow();
         let inner = inner_ref.as_ref().unwrap().clone();
 
-        let surface_format = surface.get_preferred_format(&inner.adapter).unwrap();
+        let surface_format = surface.get_supported_formats(&inner.adapter)[0];
         surface.configure(
             &inner.device,
             &wgpu::SurfaceConfiguration {
@@ -74,6 +75,7 @@ impl ApplicationGraphics {
                 width,
                 height,
                 present_mode: wgpu::PresentMode::Mailbox,
+                alpha_mode: CompositeAlphaMode::Auto
             },
         );
 

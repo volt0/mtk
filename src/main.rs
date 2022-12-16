@@ -1,12 +1,5 @@
-use mtk::gui::{Application, WindowOptions};
+use mtk::app::run_application;
 
-#[tokio::main]
-async fn main() -> Result<(), ()> {
-    let app = Application::new();
-    let window = app
-        .add_window("[1] !!force_floating;", WindowOptions::default())
-        .await;
-    app.run().await;
-
-    Ok(())
+fn main() {
+    run_application(Default::default(), |_| {})
 }

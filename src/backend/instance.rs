@@ -6,21 +6,41 @@ use winit::event::{Event, WindowEvent};
 use winit::event_loop::EventLoop;
 use winit::window::{WindowBuilder, WindowId};
 
-use super::application_graphics::ApplicationGraphics;
+use super::graphics_system::GraphicsSystem;
 use super::window::Window;
 
 pub struct Instance {
     event_loop: EventLoop<()>,
-    graphics: ApplicationGraphics,
     windows: HashMap<WindowId, Window>,
+    graphics: GraphicsSystem,
 }
 
 impl Instance {
     pub fn new() -> Self {
         Instance {
             event_loop: EventLoop::new(),
-            graphics: ApplicationGraphics::new(),
             windows: HashMap::new(),
+            graphics: GraphicsSystem::new(),
+        }
+    }
+
+    async fn init_window(&self) -> Window {
+        let initial_size = PhysicalSize::new(640, 480);
+
+        let native_window = WindowBuilder::new()
+            .with_title("!!force_floating;")
+            .with_inner_size(initial_size.clone())
+            .build(&self.event_loop)
+            .unwrap();
+
+        let surface = self
+            .graphics
+            .init_surface(&native_window, initial_size.width, initial_size.height)
+            .await;
+
+        Window {
+            inner: native_window,
+            surface,
         }
     }
 
@@ -50,30 +70,12 @@ impl Instance {
 
                 Event::RedrawRequested(window_id) => {
                     if let Some(window) = self.windows.get(&window_id) {
-                        window.redraw();
+                        window.redraw(&self.graphics);
                     }
                 }
 
                 _ => (),
             }
         });
-    }
-
-    async fn init_window(&self) -> Window {
-        let initial_size = PhysicalSize::new(640, 480);
-
-        let native_window = WindowBuilder::new()
-            .with_title("!!force_floating;")
-            .with_inner_size(initial_size.clone())
-            .build(&self.event_loop)
-            .unwrap();
-
-        Window {
-            graphics: self
-                .graphics
-                .init_window(&native_window, initial_size.width, initial_size.height)
-                .await,
-            inner: native_window,
-        }
     }
 }

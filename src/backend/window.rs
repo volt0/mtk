@@ -1,12 +1,13 @@
-use super::window_graphics::WindowGraphics;
+use super::graphics_system::GraphicsSystem;
+use wgpu::Surface;
 
 pub struct Window {
     pub inner: winit::window::Window,
-    pub graphics: WindowGraphics,
+    pub surface: Surface,
 }
 
 impl Window {
-    pub fn redraw(&self) {
-        self.graphics.render();
+    pub fn redraw(&self, grapics: &GraphicsSystem) {
+        grapics.redraw_all(&self.surface);
     }
 }

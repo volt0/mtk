@@ -1,5 +1,6 @@
 pub mod instance;
 
-mod application_graphics;
+mod graphics_context;
+mod graphics_system;
+mod render_pipeline;
 mod window;
-mod window_graphics;

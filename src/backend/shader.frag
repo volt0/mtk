@@ -1,19 +1,19 @@
 #version 450 core
 
+layout(location = 0) in vec2 uv;
+layout(location = 1) in flat uvec2 sprite_texture_offset;
+layout(location = 2) in flat uvec2 sprite_center_offset;
+layout(location = 3) in flat vec4 sprite_color;
+layout(location = 4) in flat uint sprite_mode;
+
 layout(location = 0) out vec4 frag_color;
 
 void main() {
-    frag_color = vec4(1.0, 1.0, 0.0, 1.0);
+    uvec2 offset = uvec2(uv);
+    frag_color = vec4(offset.xy / 255., 0.0, 1.0);
+//    frag_color = sprite_color;
 }
 
-//layout(location = 0) in vec2 frag_offset;
-//layout(location = 1) in flat uint sfc_offset;
-//layout(location = 2) in flat uint sfc_row_stride;
-//layout(location = 3) in flat uint sfc_palette_offset;
-//layout(location = 4) in flat uint sfc_font_offset;
-//
-//layout(location = 0) out vec4 frag_color;
-//
 //struct Tile {
 //    uint glyph;
 //    uint brush;

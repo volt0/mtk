@@ -2,28 +2,32 @@ use bytemuck::{cast_slice, Pod, Zeroable};
 use cgmath::ortho;
 use std::borrow::Cow;
 use std::mem::size_of;
-use wgpu::util::DeviceExt;
-use wgpu::{BindGroup, Buffer, CommandEncoder, Device, Queue, TextureFormat, TextureView};
+use wgpu::util::{BufferInitDescriptor, DeviceExt};
+use wgpu::{
+    BindGroup, BindGroupDescriptor, BindGroupLayoutDescriptor, Buffer, BufferDescriptor,
+    BufferUsages, CommandEncoder, Device, Queue, TextureFormat, TextureView,
+};
 
 pub struct RenderPipeline {
     pub vbo: Buffer,
-    pub ubo_bind_group: BindGroup,
+    pub viewport_bind_group: BindGroup,
     pub inner: wgpu::RenderPipeline,
 }
 
 #[repr(C)]
 #[derive(Copy, Clone, Pod, Zeroable)]
 struct Sprite {
-    pub position: [u32; 2],
-    pub size: [u32; 2],
-    pub sprite_offset: [u32; 2],
-    pub center_offset: [u32; 2],
-    // pub color: [u8; 4],
+    position: [u32; 2],
+    size: [u32; 2],
+    sprite_offset: [u32; 2],
+    center_offset: [u32; 2],
+    color: [u8; 4],
+    mode: u32,
 }
 
 #[repr(C)]
 #[derive(Copy, Clone, Pod, Zeroable)]
-struct UBO {
+struct ViewportUniform {
     pub proj: [[f32; 4]; 4],
 }
 
@@ -34,9 +38,9 @@ mod shaders {
 
 impl RenderPipeline {
     pub fn new(device: &Device, queue: &Queue, format: TextureFormat) -> Self {
-        let vbo = device.create_buffer(&wgpu::BufferDescriptor {
+        let vbo = device.create_buffer(&BufferDescriptor {
             size: 65536,
-            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+            usage: BufferUsages::VERTEX | BufferUsages::COPY_DST,
             mapped_at_creation: false,
             label: None,
         });
@@ -49,19 +53,21 @@ impl RenderPipeline {
                 size: [64, 64],
                 sprite_offset: [0, 0],
                 center_offset: [0, 0],
+                color: [255, 127, 0, 255],
+                mode: 0,
             }]),
         );
 
-        let ubo = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
+        let viewport = device.create_buffer_init(&BufferInitDescriptor {
             label: None,
-            contents: cast_slice(&[UBO {
+            contents: cast_slice(&[ViewportUniform {
                 proj: ortho(0.0, 640.0, 480.0, 0.0, 1.0, 0.0).into(),
             }]),
-            usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            usage: BufferUsages::UNIFORM | BufferUsages::COPY_DST,
         });
 
-        let ubo_bind_group_layout =
-            device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        let viewport_bind_group_layout =
+            device.create_bind_group_layout(&BindGroupLayoutDescriptor {
                 entries: &[wgpu::BindGroupLayoutEntry {
                     binding: 0,
                     visibility: wgpu::ShaderStages::VERTEX,
@@ -75,24 +81,37 @@ impl RenderPipeline {
                 label: None,
             });
 
-        let ubo_bind_group = device.create_bind_group(&wgpu::BindGroupDescriptor {
-            layout: &ubo_bind_group_layout,
+        let viewport_bind_group = device.create_bind_group(&BindGroupDescriptor {
+            layout: &viewport_bind_group_layout,
             entries: &[wgpu::BindGroupEntry {
                 binding: 0,
-                resource: ubo.as_entire_binding(),
+                resource: viewport.as_entire_binding(),
             }],
             label: None,
         });
 
+        // let mut image_buffer_data = Vec::<[u8; 4]>::with_capacity(65536);
+        // for y in 0..=255 {
+        //     for x in 0..=255 {
+        //         image_buffer_data.push([x & 0xff, y & 0xff, 0, 255])
+        //     }
+        // }
+        //
+        // let image_buffer = device.create_buffer_init(&BufferInitDescriptor {
+        //     contents: cast_slice(&image_buffer_data),
+        //     usage: BufferUsages::STORAGE | BufferUsages::COPY_DST,
+        //     label: None,
+        // });
+
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: None,
-            bind_group_layouts: &[&ubo_bind_group_layout],
+            bind_group_layouts: &[&viewport_bind_group_layout],
             push_constant_ranges: &[],
         });
 
         RenderPipeline {
             vbo,
-            ubo_bind_group,
+            viewport_bind_group,
             inner: device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
                 label: None,
                 layout: Some(&pipeline_layout),
@@ -114,6 +133,8 @@ impl RenderPipeline {
                             1 => Uint32x2,
                             2 => Uint32x2,
                             3 => Uint32x2,
+                            4 => Unorm8x4,
+                            5 => Uint32
                         ],
                     }],
                 },
@@ -156,7 +177,7 @@ impl RenderPipeline {
         });
 
         render_pass.set_pipeline(&self.inner);
-        render_pass.set_bind_group(0, &self.ubo_bind_group, &[]);
+        render_pass.set_bind_group(0, &self.viewport_bind_group, &[]);
         // render_pass.set_bind_group(1, &buffers_bind_group, &[]);
         render_pass.set_vertex_buffer(0, self.vbo.slice(..));
         render_pass.draw(0..4, 0..1);

@@ -1,8 +1,9 @@
 use once_cell::unsync::OnceCell;
 use wgpu::{Instance, Surface};
-
-use crate::backend::graphics_context::GraphicsContext;
 use winit::window::Window;
+
+use super::graphics_context::GraphicsContext;
+use super::renderer::Renderer;
 
 pub struct GraphicsSystem {
     instance: Instance,
@@ -22,14 +23,17 @@ impl GraphicsSystem {
         let surface = unsafe { self.instance.create_surface(native_window) };
         let context = self.get_or_init_context(&surface).await;
         context.configure_surface(&surface, width, height);
-
         surface
     }
 
-    pub fn redraw_all(&self, surface: &Surface) {
+    pub fn init_renderer(&self) -> Renderer {
+        self.get_context().init_renderer()
+    }
+
+    pub fn redraw_all(&self, surface: &Surface, renderer: &Renderer) {
         let context = self.get_context();
         let frame = surface.get_current_texture().unwrap();
-        context.redraw(&frame);
+        context.redraw(&frame, &renderer);
         frame.present();
     }
 

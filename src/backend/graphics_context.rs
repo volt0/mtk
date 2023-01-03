@@ -1,5 +1,7 @@
-use crate::backend::render_pipeline::RenderPipeline;
 use wgpu::{CompositeAlphaMode, Instance, Surface, SurfaceTexture};
+
+use super::render_pipeline::RenderPipeline;
+use super::renderer::Renderer;
 
 pub struct GraphicsContext {
     device: wgpu::Device,
@@ -41,7 +43,7 @@ impl GraphicsContext {
         }
     }
 
-    pub fn redraw(&self, frame: &SurfaceTexture) {
+    pub fn redraw(&self, frame: &SurfaceTexture, renderer: &Renderer) {
         let view = frame
             .texture
             .create_view(&wgpu::TextureViewDescriptor::default());
@@ -50,7 +52,7 @@ impl GraphicsContext {
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: None });
 
-        self.pipeline.render(&mut encoder, &view);
+        self.pipeline.render(&mut encoder, &view, renderer.vbo());
 
         let command_buffer = encoder.finish();
         self.queue.submit(Some(command_buffer));
@@ -69,5 +71,9 @@ impl GraphicsContext {
                 alpha_mode: CompositeAlphaMode::Auto,
             },
         );
+    }
+
+    pub fn init_renderer(&self) -> Renderer {
+        Renderer::new(&self.device, &self.queue)
     }
 }

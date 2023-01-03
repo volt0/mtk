@@ -24,29 +24,20 @@ impl Instance {
         }
     }
 
-    async fn init_window(&self) -> Window {
+    async fn create_window(&self) -> Window {
         let initial_size = PhysicalSize::new(640, 480);
-
         let native_window = WindowBuilder::new()
             .with_title("!!force_floating;")
             .with_inner_size(initial_size.clone())
             .build(&self.event_loop)
             .unwrap();
 
-        let surface = self
-            .graphics
-            .init_surface(&native_window, initial_size.width, initial_size.height)
-            .await;
-
-        Window {
-            inner: native_window,
-            surface,
-        }
+        Window::new(native_window, &self.graphics).await
     }
 
     pub fn run(mut self) -> ! {
-        let window = future::block_on(self.init_window());
-        self.windows.insert(window.inner.id(), window);
+        let window = future::block_on(self.create_window());
+        self.windows.insert(window.id(), window);
 
         self.event_loop.run(move |event, _, control_flow| {
             control_flow.set_wait();

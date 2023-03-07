@@ -242,7 +242,6 @@ impl RenderPipeline {
         let vbo_stride = Renderer::VBO_STRIDE;
 
         RenderPipeline {
-            // vbo,
             viewport_bind_group,
             buffers_bind_group,
             inner: device.create_render_pipeline(&RenderPipelineDescriptor {

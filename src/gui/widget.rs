@@ -15,9 +15,7 @@ pub trait Widget {
     fn layout(&self, context: &mut LayoutContext, constraint: SizeConstraint) -> Size;
 }
 
-pub struct WidgetNode {
-
-}
+pub struct WidgetNode {}
 
 impl WidgetNode {
     pub fn new(widget_impl: Box<dyn Widget>) -> Self {

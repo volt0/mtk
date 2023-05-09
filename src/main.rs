@@ -1,4 +1,4 @@
-use mtk::gui::run_app;
+use mtk::gui::{run_app, ApplicationContext};
 
 use crate::demo_widgets::{create_demo_container, create_demo_widget};
 
@@ -104,7 +104,7 @@ mod demo_widgets {
 }
 
 fn main() {
-    run_app(&Default::default(), |ctx| {
+    run_app(&Default::default(), |ctx| async move {
         ctx.add_window(|root_mount| {
             create_demo_container(root_mount, |bld| {
                 create_demo_widget(bld.more());
@@ -113,6 +113,7 @@ fn main() {
                     create_demo_widget(bld.more());
                 });
             });
-        });
+        })
+        .await;
     });
 }

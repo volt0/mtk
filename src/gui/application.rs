@@ -1,17 +1,28 @@
+use std::future::Future;
 use std::sync::mpsc::{channel, Receiver, Sender};
+
+use async_executor::LocalExecutor;
+use futures_lite::future::block_on;
 
 use crate::gui::window::{WindowBuilder, WindowRootMount};
 
 #[derive(Default)]
 pub struct ApplicationConfig;
 
-pub fn run_app(config: &ApplicationConfig, ctor: impl FnOnce(&ApplicationContext)) {
+pub fn run_app<Fut>(config: &ApplicationConfig, ctor: impl FnOnce(ApplicationContext) -> Fut)
+where
+    Fut: Future<Output = ()>,
+{
     _ = config;
 
     let (tx, rx) = channel();
     let app = Application { rx };
-    let mut context = ApplicationContext { tx };
-    ctor(&mut context);
+    let context = ApplicationContext { tx };
+
+    let executor = LocalExecutor::new();
+    block_on(executor.run(async move {
+        ctor(context).await;
+    }));
     app.run();
 }
 
@@ -20,7 +31,7 @@ pub struct ApplicationContext {
 }
 
 impl ApplicationContext {
-    pub fn add_window(&self, root_ctor: impl FnOnce(WindowRootMount)) {
+    pub async fn add_window(&self, root_ctor: impl FnOnce(WindowRootMount)) {
         let root = WindowRootMount {};
         let builder = WindowBuilder {};
         root_ctor(root);

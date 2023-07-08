@@ -1,106 +1,119 @@
-use specs::{Builder, Entity, RunNow, World, WorldExt};
+use mtk::test_run;
+use mtk::gui::run_app;
 
-use gui::geometry::{Size, SizeConstraint};
-use gui::layout::{Area, LayoutContext, LayoutSystem};
-use gui::widget::{RootWidget, Widget, WidgetComponent};
+mod demo_widgets {
+    use mtk::gui::geometry::{Size, SizeConstraint};
+    use mtk::gui::widget::{MountPoint, WidgetNode};
+    use mtk::gui::{LayoutContext, Widget, WidgetId};
 
-mod gui;
-
-struct DemoContainer {
-    children: Vec<Entity>,
-}
-
-impl Widget for DemoContainer {
-    fn iter_children<'a>(&'a self) -> Box<dyn Iterator<Item = Entity> + 'a> {
-        Box::new(self.children.iter().cloned())
+    struct DemoContainer {
+        children: Vec<WidgetId>,
     }
 
-    fn layout(&self, context: &mut LayoutContext, constraint: SizeConstraint) -> Size {
-        let item_constraint = SizeConstraint {
-            min: Size {
-                width: constraint.min.width / (self.children.len() as f32),
-                height: constraint.min.height,
-            },
-            max: Size {
-                width: constraint.max.width / (self.children.len() as f32),
+    impl Widget for DemoContainer {
+        fn iter_children<'a>(&'a self) -> Box<dyn Iterator<Item = WidgetId> + 'a> {
+            Box::new(self.children.iter().cloned())
+        }
+
+        fn layout(&self, context: &mut LayoutContext, constraint: SizeConstraint) -> Size {
+            let item_constraint = SizeConstraint {
+                min: Size {
+                    width: constraint.min.width / (self.children.len() as f32),
+                    height: constraint.min.height,
+                },
+                max: Size {
+                    width: constraint.max.width / (self.children.len() as f32),
+                    height: constraint.max.height,
+                },
+            };
+
+            let mut size = Size {
+                width: 0.0,
                 height: constraint.max.height,
-            },
-        };
+            };
+            for child_widget_id in self.children.iter() {
+                let item_size =
+                    context.layout_widget(child_widget_id.clone(), item_constraint.clone());
+                size.width += item_size.width;
+            }
 
-        let mut size = Size {
-            width: 0.0,
-            height: constraint.max.height,
-        };
-        for child_widget_id in self.children.iter() {
-            let item_size = context.layout_widget(child_widget_id.clone(), item_constraint.clone());
-            size.width += item_size.width;
-        }
-
-        Size {
-            width: size.width,
-            height: size.height,
+            Size {
+                width: size.width,
+                height: size.height,
+            }
         }
     }
-}
 
-struct DemoWidget;
+    #[derive(Default)]
+    pub struct DemoContainerBuilder {
+        children: Vec<WidgetId>,
+    }
 
-impl Widget for DemoWidget {
-    fn layout(&self, _: &mut LayoutContext, constraint: SizeConstraint) -> Size {
-        Size {
-            width: constraint.max.width,
-            height: constraint.max.height,
+    impl DemoContainerBuilder {
+        pub fn more(&mut self) -> DemoContainerMount {
+            DemoContainerMount { builder: self }
         }
+
+        fn build(self) -> DemoContainer {
+            DemoContainer {
+                children: self.children,
+            }
+        }
+    }
+
+    pub struct DemoContainerMount<'a> {
+        builder: &'a mut DemoContainerBuilder,
+    }
+
+    impl<'a> MountPoint for DemoContainerMount<'a> {
+        fn mount(self, widget_node: WidgetNode) -> WidgetId {
+            _ = widget_node;
+            let widget_id = WidgetId::default();
+            self.builder.children.push(widget_id);
+            widget_id
+        }
+    }
+
+    pub fn create_demo_container(
+        mount_point: impl MountPoint,
+        ctor: impl FnOnce(&mut DemoContainerBuilder),
+    ) -> WidgetId {
+        let mut builder = DemoContainerBuilder::default();
+        ctor(&mut builder);
+        let container = builder.build();
+        let node = WidgetNode::new(Box::new(container));
+        mount_point.mount(node)
+    }
+
+    struct DemoWidget;
+
+    impl Widget for DemoWidget {
+        fn layout(&self, _: &mut LayoutContext, constraint: SizeConstraint) -> Size {
+            Size {
+                width: constraint.max.width,
+                height: constraint.max.height,
+            }
+        }
+    }
+
+    pub fn create_demo_widget(mount_point: impl MountPoint) -> WidgetId {
+        let node = WidgetNode::new(Box::new(DemoWidget));
+        mount_point.mount(node)
     }
 }
 
 fn main() {
-    let mut world = World::new();
-    world.register::<WidgetComponent>();
-    world.register::<Area>();
+    use demo_widgets::*;
 
-    let w_1 = world
-        .create_entity()
-        .with(WidgetComponent(Box::new(DemoWidget)))
-        .with(Area::default())
-        .build();
-
-    let w_2_1 = world
-        .create_entity()
-        .with(WidgetComponent(Box::new(DemoWidget)))
-        .with(Area::default())
-        .build();
-
-    let w_2_2 = world
-        .create_entity()
-        .with(WidgetComponent(Box::new(DemoWidget)))
-        .with(Area::default())
-        .build();
-
-    let w_2 = world
-        .create_entity()
-        .with(WidgetComponent(Box::new(DemoContainer {
-            children: vec![w_2_1, w_2_2],
-        })))
-        .with(Area::default())
-        .build();
-
-    let root = world
-        .create_entity()
-        .with(WidgetComponent(Box::new(DemoContainer {
-            children: vec![w_1, w_2],
-        })))
-        .with(Area::default())
-        .build();
-
-    world.insert(RootWidget(Some(root)));
-
-    {
-        let mut layout_system = LayoutSystem;
-        dbg!();
-        layout_system.run_now(&world);
-        dbg!();
-    }
-    world.maintain();
-    dbg!();
+    run_app(&Default::default(), |builder| {
+        builder.add_window(|root_mount| {
+        //     create_demo_container(root_mount, |builder| {
+        //         create_demo_widget(builder.more());
+        //         create_demo_container(builder.more(), |builder| {
+        //             create_demo_widget(builder.more());
+        //             create_demo_widget(builder.more());
+        //         });
+        //     });
+        });
+    });
 }

@@ -70,6 +70,8 @@ enum ApplicationCmd {
 struct Application {
     command_buffer: chan::Receiver<ApplicationCmd>,
     windows_pool: SlotMap<WindowId, Window>,
+    // backend_chan_rx: chan::Receiver<ApplicationCmd>,
+    // backend_chan_tx: chan::Receiver<ApplicationCmd>,
 }
 
 impl Application {

@@ -3,11 +3,12 @@ use async_oneshot as oneshot;
 use slotmap::SlotMap;
 use winit::dpi::PhysicalSize;
 use winit::event::{Event, WindowEvent};
-use winit::event_loop::EventLoop;
+use winit::event_loop::{EventLoop, EventLoopWindowTarget};
 use winit::window::WindowBuilder as NativeWindowBuilder;
 
-use crate::gui::window::Window;
-use crate::gui::{window, ApplicationConfig};
+use crate::gui::legacy::window;
+use crate::gui::legacy::window::Window;
+use crate::gui::ApplicationConfig;
 
 // use super::graphics_system::GraphicsSystem;
 // use super::window::Window;
@@ -32,12 +33,11 @@ impl Application {
 
     pub async fn run(mut self) {
         let event_loop = EventLoop::new();
-        event_loop.run(move |event, _, control_flow| {
+        event_loop.run(move |event, event_loop, control_flow| {
             control_flow.set_wait();
 
             match event {
                 Event::WindowEvent { event, window_id } => match event {
-
                     WindowEvent::CloseRequested => {
                         control_flow.set_exit();
                     }
@@ -54,7 +54,9 @@ impl Application {
                     while let Ok(cmd) = self.command_buffer.try_recv() {
                         match cmd {
                             ApplicationCmd::AddWindow(builder, mut reply_chan) => {
-                                reply_chan.send(self.add_window(builder)).unwrap();
+                                reply_chan
+                                    .send(self.add_window(builder, event_loop))
+                                    .unwrap();
                             }
                         }
                     }
@@ -73,7 +75,11 @@ impl Application {
         });
     }
 
-    fn add_window(&mut self, builder: window::WindowBuilder, event_loop: &EventLoop<()>) -> window::WindowId {
+    fn add_window(
+        &mut self,
+        builder: window::WindowBuilder,
+        event_loop: &EventLoopWindowTarget<()>,
+    ) -> window::WindowId {
         let initial_size = PhysicalSize::new(640, 480);
         let native_window = NativeWindowBuilder::new()
             .with_title("!!force_floating;")

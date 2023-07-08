@@ -6,7 +6,7 @@ use async_oneshot as oneshot;
 use futures_lite::future::block_on;
 use slotmap::SlotMap;
 
-use crate::gui::window::{RootMount, Window, WindowBuilder, WindowConfig, WindowId};
+use crate::gui::legacy::window::{RootMount, Window, WindowBuilder, WindowConfig, WindowId};
 
 #[derive(Default)]
 pub struct ApplicationConfig;

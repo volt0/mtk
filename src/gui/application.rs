@@ -92,7 +92,10 @@ pub struct Context<'a> {
 
 impl<'a> Context<'a> {
     pub fn add_window(&self, init_root: impl FnOnce(WindowRootMount)) {
-        let window = WindowBuilder::new().build(self.event_loop).unwrap();
+        let window = WindowBuilder::new()
+            .with_title("!!force_floating;")
+            .build(self.event_loop)
+            .unwrap();
 
         let window = Window::new(window);
         init_root(WindowRootMount::default());

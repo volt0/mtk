@@ -1,196 +1,167 @@
-use async_executor::LocalExecutor;
-use slotmap::SlotMap;
-use winit::event::{Event, StartCause, WindowEvent};
-use winit::event_loop::EventLoop;
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+use std::rc::Rc;
 
-use crate::gui::window::{Window, WindowId, WindowRootMount};
+use winit::event::{Event, StartCause, WindowEvent};
+use winit::event_loop::{EventLoopBuilder, EventLoopWindowTarget};
+use winit::window::{WindowBuilder, WindowId};
+
+use crate::gui::window::{Window, WindowRootMount};
 
 #[derive(Default)]
 pub struct ApplicationConfig;
 
-pub fn run_app(config: &ApplicationConfig, ctor: impl FnOnce(&mut ApplicationBuilder)) {
+pub fn run_app(config: &ApplicationConfig, init: impl FnOnce(Context) + 'static) {
     _ = config;
+    let init = Cell::new(Some(init));
 
-    let (cmd_sender, application_cmd_rx) = async_channel::unbounded::<i32>();
+    use winit::platform::x11::EventLoopBuilderExtX11;
+    let event_loop = EventLoopBuilder::new().with_x11().build();
+    // let event_loop = EventLoop::new();
 
-    // let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
-    //     backends: wgpu::Backends::all(),
-    //     dx12_shader_compiler: Default::default(),
-    // });
+    let app = Rc::new(Application::default());
 
-    let mut builder = ApplicationBuilder {
-        application: Application {
-            windows: SlotMap::new(),
-        }
-    };
-
-    ctor(&mut builder);
-
-    let application = builder.build();
-
-    let executor = LocalExecutor::new();
-
-    // let task = executor.spawn(async move {
-    //     dbg!();
-    //     while let Ok(i) = application_cmd_rx.try_recv() {
-    //         dbg!(i);
-    //     }
-    // });
-    //
-    // for i in 0..10 {
-    //     sender.try_send(i).unwrap();
-    // }
-    //
-    // let t2 = executor.spawn(async {
-    //     dbg!();
-    //     let f3 = async move {
-    //         dbg!();
-    //     };
-    //     f3.await;
-    // });
-
-    let event_loop = EventLoop::new();
-
-    event_loop.run(move |event, _, control_flow| {
+    event_loop.run(move |event, event_loop, control_flow| {
         control_flow.set_wait();
-
-        dbg!(&event);
+        let context = Context {
+            event_loop,
+            app: app.clone(),
+        };
 
         match event {
             Event::NewEvents(StartCause::Init) => {
-
+                let init = init.replace(None).unwrap();
+                init(context);
             }
 
             Event::WindowEvent {
                 ref event,
                 window_id,
-            } => match event {
-                WindowEvent::CloseRequested => {
+            } => {
+                // dbg!(event);
+                app.dispatch_event(window_id, event);
+
+                if let WindowEvent::CloseRequested = event {
+                    // app.windows.borrow_mut().remove(&window_id);
                     control_flow.set_exit();
                 }
+            }
 
-                WindowEvent::Resized(size) => {
-                    // surface_config.width = size.width;
-                    // surface_config.height = size.height;
-                    // surface.configure(&device, &surface_config);
-                }
-
-                _ => {}
-            },
-
-            Event::RedrawRequested(_) => {
-                // let output = surface.get_current_texture().unwrap();
-                // let mut encoder = device
-                //     .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: None });
-                //
-                // let view = output
-                //     .texture
-                //     .create_view(&wgpu::TextureViewDescriptor::default());
-                //
-                // {
-                //     let _ = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                //         label: None,
-                //         color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                //             view: &view,
-                //             resolve_target: None,
-                //             ops: wgpu::Operations {
-                //                 load: wgpu::LoadOp::Clear(wgpu::Color {
-                //                     r: 0.1,
-                //                     g: 0.2,
-                //                     b: 0.3,
-                //                     a: 1.0,
-                //                 }),
-                //                 store: true,
-                //             },
-                //         })],
-                //         depth_stencil_attachment: None,
-                //     });
-                // }
-                //
-                // queue.submit(std::iter::once(encoder.finish()));
-                // output.present();
+            Event::RedrawRequested(window_id) => {
+                app.dispatch_redraw(window_id);
             }
 
             Event::MainEventsCleared => {
                 // window.request_redraw();
-                while executor.try_tick() {}
+                // while executor.try_tick() {}
             }
 
             _ => (),
         }
     });
-
-    // let adapter = instance
-    //     .request_adapter(&wgpu::RequestAdapterOptions {
-    //         power_preference: wgpu::PowerPreference::default(),
-    //         compatible_surface: Some(&surface),
-    //         force_fallback_adapter: false,
-    //     })
-    //     .await
-    //     .unwrap();
-    //
-    // let (device, queue) = adapter
-    //     .request_device(
-    //         &wgpu::DeviceDescriptor {
-    //             features: wgpu::Features::empty(),
-    //             limits: wgpu::Limits::default(),
-    //             label: None,
-    //         },
-    //         None,
-    //     )
-    //     .await
-    //     .unwrap();
-    //
-    // let window_size = window.inner_size();
-    // let surface_caps = surface.get_capabilities(&adapter);
-    // let mut surface_config = wgpu::SurfaceConfiguration {
-    //     usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
-    //     format: surface_caps.formats[0],
-    //     width: window_size.width,
-    //     height: window_size.height,
-    //     present_mode: surface_caps.present_modes[0],
-    //     alpha_mode: surface_caps.alpha_modes[0],
-    //     view_formats: vec![],
-    // };
-    // surface.configure(&device, &surface_config);
-
-    // let (a,b) = oneshot();
 }
 
-enum Request {
-    CreateWindow
+#[derive(Default)]
+pub struct Application {
+    windows: RefCell<HashMap<WindowId, Window>>,
 }
 
-#[repr(transparent)]
-pub struct ApplicationBuilder {
-    application: Application
-}
-
-impl ApplicationBuilder {
-    pub fn add_window(&mut self, root_ctor: impl FnOnce(WindowRootMount)) -> WindowId {
-        // let builder = WindowBuilder::new();
-        //
-        // root_ctor(builder.root_mount());
-        //
-        // let window = builder.build(&self.application.event_loop);
-        // // self.context.windows.insert(window)
-        // // let window = winit::window::WindowBuilder::new()
-        // //     .build(&self.event_loop)
-        // //     .unwrap();
-        // let window_id = self.application.windows.insert(window);
-        //
-        // // let surface = unsafe { instance.create_surface(&window) }.unwrap();
-
-        WindowId::default()
+impl Application {
+    fn add_window(&self, window: Window) {
+        let mut windows = self.windows.borrow_mut();
+        windows.insert(window.id(), window);
     }
 
-    fn build(self) -> Application {
-        self.application
+    fn dispatch_event(&self, window_id: WindowId, event: &WindowEvent) {
+        let all_windows = self.windows.borrow();
+        let window = all_windows.get(&window_id).unwrap();
+        window.handle_event(event);
+    }
+
+    fn dispatch_redraw(&self, window_id: WindowId) {
+        let all_windows = self.windows.borrow();
+        let window = all_windows.get(&window_id).unwrap();
+        window.redraw();
     }
 }
 
-struct Application {
-    windows: SlotMap<WindowId, Window>,
+pub struct Context<'a> {
+    event_loop: &'a EventLoopWindowTarget<()>,
+    app: Rc<Application>,
 }
 
-impl Application {}
+impl<'a> Context<'a> {
+    pub fn add_window(&self, init_root: impl FnOnce(WindowRootMount)) {
+        let window = WindowBuilder::new().build(self.event_loop).unwrap();
+
+        let window = Window::new(window);
+        init_root(WindowRootMount::default());
+        self.app.add_window(window);
+    }
+}
+
+// use async_executor::LocalExecutor;
+// use winit::event::{Event, StartCause, WindowEvent};
+// use winit::event_loop::EventLoop;
+// let (cmd_sender, application_cmd_rx) = async_channel::unbounded::<i32>();
+// let executor = LocalExecutor::new();
+
+// let task = executor.spawn(async move {
+//     dbg!();
+//     while let Ok(i) = application_cmd_rx.try_recv() {
+//         dbg!(i);
+//     }
+// });
+//
+// for i in 0..10 {
+//     sender.try_send(i).unwrap();
+// }
+//
+// let t2 = executor.spawn(async {
+//     dbg!();
+//     let f3 = async move {
+//         dbg!();
+//     };
+//     f3.await;
+// });
+//
+// let (a,b) = oneshot();
+
+// let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
+//     backends: wgpu::Backends::all(),
+//     dx12_shader_compiler: Default::default(),
+// });
+//
+// let adapter = instance
+//     .request_adapter(&wgpu::RequestAdapterOptions {
+//         power_preference: wgpu::PowerPreference::default(),
+//         compatible_surface: Some(&surface),
+//         force_fallback_adapter: false,
+//     })
+//     .await
+//     .unwrap();
+//
+// let (device, queue) = adapter
+//     .request_device(
+//         &wgpu::DeviceDescriptor {
+//             features: wgpu::Features::empty(),
+//             limits: wgpu::Limits::default(),
+//             label: None,
+//         },
+//         None,
+//     )
+//     .await
+//     .unwrap();
+//
+// let window_size = window.inner_size();
+// let surface_caps = surface.get_capabilities(&adapter);
+// let mut surface_config = wgpu::SurfaceConfiguration {
+//     usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+//     format: surface_caps.formats[0],
+//     width: window_size.width,
+//     height: window_size.height,
+//     present_mode: surface_caps.present_modes[0],
+//     alpha_mode: surface_caps.alpha_modes[0],
+//     view_formats: vec![],
+// };
+// surface.configure(&device, &surface_config);

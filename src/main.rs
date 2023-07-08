@@ -104,15 +104,15 @@ mod demo_widgets {
 fn main() {
     use demo_widgets::*;
 
-    run_app(&Default::default(), |builder| {
-        builder.add_window(|root_mount| {
-        //     create_demo_container(root_mount, |builder| {
-        //         create_demo_widget(builder.more());
-        //         create_demo_container(builder.more(), |builder| {
-        //             create_demo_widget(builder.more());
-        //             create_demo_widget(builder.more());
-        //         });
-        //     });
+    run_app(&Default::default(), |context| {
+        context.add_window(|root_mount| {
+            create_demo_container(root_mount, |builder| {
+                create_demo_widget(builder.more());
+                create_demo_container(builder.more(), |builder| {
+                    create_demo_widget(builder.more());
+                    create_demo_widget(builder.more());
+                });
+            });
         });
     });
 }

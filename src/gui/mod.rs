@@ -1,4 +1,4 @@
-pub use application::{run_app, ApplicationBuilder, ApplicationConfig};
+pub use application::{run_app, ApplicationConfig};
 pub use layout::LayoutContext;
 pub use widget::{Widget, WidgetId};
 

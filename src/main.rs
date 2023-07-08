@@ -1,4 +1,3 @@
-use mtk::test_run;
 use mtk::gui::run_app;
 
 mod demo_widgets {

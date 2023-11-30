@@ -1,9 +1,9 @@
 pub use application::{run_app, ApplicationConfig};
 pub use layout::LayoutContext;
-pub use widget::{Widget, WidgetId};
+pub use widget::Widget;
 
-pub(crate) mod application;
+pub mod application;
 pub mod geometry;
-pub(crate) mod layout;
+pub mod layout;
 pub mod widget;
-pub(crate) mod window;
+pub mod window;

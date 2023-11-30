@@ -1,5 +1,5 @@
 use super::geometry::{Size, SizeConstraint};
-use super::WidgetId;
+use super::widget::WidgetId;
 
 pub struct LayoutContext {}
 

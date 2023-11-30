@@ -1,2 +1,3 @@
-pub(crate) mod backend;
+mod backend;
+pub mod graphics;
 pub mod gui;

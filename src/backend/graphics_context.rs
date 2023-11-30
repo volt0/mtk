@@ -1,7 +1,4 @@
-use wgpu::{
-    CompositeAlphaMode, Instance, PipelineLayoutDescriptor, RenderPipelineDescriptor, Surface,
-    SurfaceTexture,
-};
+use wgpu::{CompositeAlphaMode, Instance, PipelineLayoutDescriptor, Surface, SurfaceTexture};
 
 use super::render_pipeline::RenderPipeline;
 use super::renderer::Renderer;

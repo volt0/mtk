@@ -4,15 +4,7 @@ use std::mem::size_of;
 use bytemuck::{cast_slice, Pod, Zeroable};
 use cgmath::ortho;
 use wgpu::util::{BufferInitDescriptor, DeviceExt};
-use wgpu::{
-    BindGroup, BindGroupDescriptor, BindGroupEntry, BindGroupLayoutDescriptor,
-    BindGroupLayoutEntry, BindingType, BlendState, BufferBindingType, BufferSlice, BufferUsages,
-    ColorTargetState, ColorWrites, CommandEncoder, Device, FragmentState, MultisampleState,
-    PipelineLayoutDescriptor, PrimitiveState, PrimitiveTopology, Queue, RenderPassColorAttachment,
-    RenderPassDescriptor, RenderPipelineDescriptor, SamplerBindingType, ShaderModuleDescriptor,
-    ShaderSource, ShaderStages, TextureDimension, TextureFormat, TextureSampleType, TextureUsages,
-    TextureView, TextureViewDimension, VertexBufferLayout, VertexState, VertexStepMode,
-};
+use wgpu::{BindGroup, BindGroupDescriptor, BindGroupEntry, BindGroupLayoutDescriptor, BindGroupLayoutEntry, BindingType, BlendState, BufferBindingType, BufferSlice, BufferUsages, ColorTargetState, ColorWrites, CommandEncoder, Device, FragmentState, MultisampleState, PipelineLayoutDescriptor, PrimitiveState, PrimitiveTopology, Queue, RenderPassColorAttachment, RenderPassDescriptor, RenderPipelineDescriptor, SamplerBindingType, ShaderModuleDescriptor, ShaderSource, ShaderStages, StoreOp, TextureDimension, TextureFormat, TextureSampleType, TextureUsages, TextureView, TextureViewDimension, VertexBufferLayout, VertexState, VertexStepMode};
 
 use super::renderer::Renderer;
 
@@ -117,7 +109,7 @@ impl RenderPipeline {
 
         // ========================================================================================
 
-        let test_image_bytes = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/tmp/test.png"));
+        let test_image_bytes = include_bytes!(concat!(env!("CARGO_MANIFEST_DIR"), "/.tmp/test.png"));
         let test_image = image::load_from_memory(test_image_bytes).unwrap();
         let test_image_rgba = test_image.to_rgba8();
 
@@ -307,10 +299,12 @@ impl RenderPipeline {
                         b: 0.5,
                         a: 1.0,
                     }),
-                    store: true,
+                    store: StoreOp::Store,
                 },
             })],
             depth_stencil_attachment: None,
+            timestamp_writes: None,
+            occlusion_query_set: None,
         });
 
         render_pass.set_pipeline(&self.inner);

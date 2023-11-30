@@ -1,6 +1,5 @@
 use std::cell::OnceCell;
 
-use futures_lite::StreamExt;
 use wgpu::{Instance, Surface};
 use winit::window::Window;
 
@@ -16,7 +15,9 @@ impl GraphicsSystem {
     pub fn new() -> Self {
         let instance = Instance::new(wgpu::InstanceDescriptor {
             backends: wgpu::Backends::all(),
+            flags: Default::default(),
             dx12_shader_compiler: Default::default(),
+            gles_minor_version: Default::default(),
         });
         GraphicsSystem {
             instance,

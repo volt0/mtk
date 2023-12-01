@@ -2,17 +2,9 @@ use std::borrow::Cow;
 use std::mem::size_of;
 
 use bytemuck::{cast_slice, Pod, Zeroable};
-use cgmath::ortho;
-use wgpu::util::{BufferInitDescriptor, DeviceExt};
 use wgpu::{Buffer, Device, Queue, RenderPipeline, Surface};
 
-use super::{shaders, GraphicsContext};
-
-#[repr(C)]
-#[derive(Copy, Clone, Pod, Zeroable)]
-struct Viewport {
-    pub proj: [[f32; 4]; 4],
-}
+use super::{shaders, GraphicsContext, Viewport};
 
 #[repr(C)]
 #[derive(Copy, Clone, Pod, Zeroable)]
@@ -26,6 +18,7 @@ struct Sprite {
 }
 
 pub struct Renderer {
+    viewport_buffer: Buffer,
     viewport_bind_group: wgpu::BindGroup,
     buffers_bind_group: wgpu::BindGroup,
     vbo: Buffer,
@@ -36,12 +29,11 @@ impl Renderer {
     pub const VBO_STRIDE: wgpu::BufferAddress = size_of::<Sprite>() as wgpu::BufferAddress;
 
     pub fn new(device: &Device, queue: &Queue, swap_chain_format: wgpu::TextureFormat) -> Self {
-        let viewport = device.create_buffer_init(&BufferInitDescriptor {
+        let viewport_buffer = device.create_buffer(&wgpu::BufferDescriptor {
             label: None,
-            contents: cast_slice(&[Viewport {
-                proj: ortho(0.0, 640.0, 480.0, 0.0, 1.0, 0.0).into(),
-            }]),
+            size: size_of::<ViewportParams>() as u64,
             usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
         });
 
         let viewport_bind_group_layout =
@@ -63,7 +55,7 @@ impl Renderer {
             layout: &viewport_bind_group_layout,
             entries: &[wgpu::BindGroupEntry {
                 binding: 0,
-                resource: viewport.as_entire_binding(),
+                resource: viewport_buffer.as_entire_binding(),
             }],
             label: None,
         });
@@ -118,6 +110,7 @@ impl Renderer {
 
         // ========================================================================================
 
+        use crate::graphics::viewport::ViewportParams;
         use image::GenericImageView;
 
         let test_image_bytes =
@@ -280,6 +273,7 @@ impl Renderer {
         );
 
         Renderer {
+            viewport_buffer,
             viewport_bind_group,
             buffers_bind_group,
             vbo,
@@ -328,9 +322,14 @@ impl Renderer {
         }
     }
 
-    pub fn create_renderer_context<'a>(&'a self, surface: &'a Surface) -> RendererContext<'a> {
+    pub fn create_renderer_context<'a>(
+        &'a self,
+        surface: &'a Surface,
+        viewport: &'a Viewport,
+    ) -> RendererContext<'a> {
         RendererContext {
             surface,
+            viewport,
             inner: self,
         }
     }
@@ -338,6 +337,7 @@ impl Renderer {
 
 pub struct RendererContext<'a> {
     surface: &'a Surface,
+    viewport: &'a Viewport,
     inner: &'a Renderer,
 }
 
@@ -350,7 +350,10 @@ impl<'a> RendererContext<'a> {
 
         let vbo = self.inner.vbo.slice(..);
 
-        ctx.render(|encoder| {
+        ctx.render(|encoder, queue| {
+            self.viewport
+                .setup_params(queue, &self.inner.viewport_buffer);
+
             let mut render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: None,
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {

@@ -1,6 +1,5 @@
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
-use std::ops::Deref;
 
 use winit::event::{Event, StartCause, WindowEvent};
 use winit::event_loop::{EventLoopBuilder, EventLoopWindowTarget};
@@ -15,7 +14,7 @@ use super::Widget;
 pub struct ApplicationConfig;
 
 pub struct Application {
-    graphics: GraphicsContext,
+    graphics_ctx: GraphicsContext,
     inner: RefCell<ApplicationInner>,
 }
 
@@ -29,7 +28,7 @@ impl<'a> Application {
     fn new(config: &ApplicationConfig) -> Self {
         _ = config;
         Application {
-            graphics: GraphicsContext::new(),
+            graphics_ctx: GraphicsContext::new(),
             inner: RefCell::new(ApplicationInner::default()),
         }
     }
@@ -58,10 +57,10 @@ impl<'a> Application {
     }
 
     #[inline(always)]
-    fn dispatch_event(&self, window_id: WindowId, event: &WindowEvent) {
+    fn dispatch_event(&self, window_id: WindowId, event: &WindowEvent, ctx: &ApplicationContext) {
         let inner = self.inner.borrow();
         if let Some(window) = inner.windows.get(&window_id) {
-            window.handle_event(event);
+            window.handle_event(event, ctx);
         }
     }
 
@@ -69,7 +68,7 @@ impl<'a> Application {
     fn dispatch_redraw(&self, window_id: WindowId) {
         let inner = self.inner.borrow();
         if let Some(window) = inner.windows.get(&window_id) {
-            window.redraw(&self.graphics);
+            window.redraw(&self.graphics_ctx);
         }
     }
 }
@@ -93,35 +92,36 @@ pub struct ApplicationContext<'a> {
     inner: &'a Application,
 }
 
-impl<'a> Deref for ApplicationContext<'a> {
-    type Target = Application;
-
-    fn deref(&self) -> &'a Self::Target {
-        self.inner
-    }
-}
-
 impl<'a> ApplicationContext<'a> {
     pub fn create_window(&self, root: Box<dyn Widget>) {
         let window_inner = WindowBuilder::new()
             .with_title("!!force_floating;")
             .build(self.event_loop)
             .unwrap();
-        let renderer = self.inner.graphics.create_surface(&window_inner);
+        let renderer = self.inner.graphics_ctx.create_surface(&window_inner);
 
         let window_id = window_inner.id();
         let window = Window::new(WindowConfig::default(), root, renderer, window_inner);
-        self.add_window(window_id, window);
+        self.inner.add_window(window_id, window);
+    }
+
+    pub fn graphics(&self) -> &GraphicsContext {
+        &self.inner.graphics_ctx
+    }
+}
+
+impl<'a> ApplicationContext<'a> {
+    #[inline(always)]
+    fn dispatch_event(&self, window_id: WindowId, event: &WindowEvent) {
+        self.inner.dispatch_event(window_id, event, self);
     }
 }
 
 pub fn run_app(config: &ApplicationConfig, init: impl FnOnce(&ApplicationContext) + 'static) {
-    use winit::platform::x11::EventLoopBuilderExtX11;
-
     let app = Application::new(config);
     let init = Cell::new(Some(init));
 
-    let event_loop = EventLoopBuilder::new().with_x11().build();
+    let event_loop = EventLoopBuilder::new().build();
     event_loop.run(move |event, event_loop, control_flow| {
         control_flow.set_wait();
 
@@ -140,17 +140,17 @@ pub fn run_app(config: &ApplicationConfig, init: impl FnOnce(&ApplicationContext
                 ref event,
                 window_id,
             } => match event {
-                WindowEvent::CloseRequested => ctx.close_window(window_id),
+                WindowEvent::CloseRequested => ctx.inner.close_window(window_id),
                 event => ctx.dispatch_event(window_id, event),
             },
 
-            Event::RedrawRequested(window_id) => ctx.dispatch_redraw(window_id),
+            Event::RedrawRequested(window_id) => ctx.inner.dispatch_redraw(window_id),
 
             Event::MainEventsCleared => {}
             _ => (),
         }
 
-        if let ApplicationState::Exit = ctx.state() {
+        if let ApplicationState::Exit = ctx.inner.state() {
             control_flow.set_exit()
         }
     });

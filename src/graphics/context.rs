@@ -1,7 +1,10 @@
 use std::cell::OnceCell;
 
 use futures_lite::future::block_on;
-use wgpu::{CommandEncoder, Instance, Surface};
+use wgpu::{Adapter, CommandEncoder, Device, Instance, Queue, Surface};
+
+use super::renderer::Renderer;
+use super::RendererContext;
 
 pub struct GraphicsContext {
     instance: Instance,
@@ -32,6 +35,11 @@ impl GraphicsContext {
         surface
     }
 
+    pub fn create_renderer_context<'a>(&'a self, surface: &'a Surface) -> RendererContext<'a> {
+        let inner = self.inner.get().unwrap();
+        inner.renderer.create_renderer_context(surface)
+    }
+
     pub fn render(&self, render_proc: impl FnOnce(&mut CommandEncoder)) {
         let inner = self.inner.get().unwrap();
         let encoder_descriptor = wgpu::CommandEncoderDescriptor { label: None };
@@ -45,10 +53,10 @@ impl GraphicsContext {
 }
 
 pub struct GraphicsContextInner {
-    device: wgpu::Device,
-    queue: wgpu::Queue,
-    adapter: wgpu::Adapter,
-    // pipeline: RenderPipeline,
+    device: Device,
+    queue: Queue,
+    adapter: Adapter,
+    renderer: Renderer,
 }
 
 impl GraphicsContextInner {
@@ -62,26 +70,21 @@ impl GraphicsContextInner {
         let device_descriptor = wgpu::DeviceDescriptor::default();
         let (device, queue) = block_on(adapter.request_device(&device_descriptor, None)).unwrap();
 
-        // let render_pipeline_layout = device.create_pipeline_layout(&PipelineLayoutDescriptor {
-        //     label: Some("Render Pipeline Layout"),
-        //     bind_group_layouts: &[],
-        //     push_constant_ranges: &[],
-        // });
+        let surface_caps = surface.get_capabilities(&adapter);
+        let surface_format = surface_caps
+            .formats
+            .iter()
+            .copied()
+            .find(|f| f.is_srgb())
+            .unwrap_or(surface_caps.formats[0]);
 
-        // let surface_caps = surface.get_capabilities(&adapter);
-        // let surface_format = surface_caps
-        //     .formats
-        //     .iter()
-        //     .copied()
-        //     .find(|f| f.is_srgb())
-        //     .unwrap_or(surface_caps.formats[0]);
-
-        // let pipeline = RenderPipeline::new(&device, &queue, surface_format);
+        let renderer = Renderer::new(&device, &queue, surface_format);
 
         GraphicsContextInner {
             device,
             queue,
             adapter,
+            renderer,
         }
     }
 

@@ -3,7 +3,7 @@ use std::default::Default;
 use wgpu::Surface;
 use winit::event::WindowEvent;
 
-use crate::graphics::{GraphicsContext, WindowRenderer};
+use crate::graphics::GraphicsContext;
 
 use super::Widget;
 
@@ -45,7 +45,7 @@ impl Window {
     }
 
     pub(crate) fn redraw(&self, ctx: &GraphicsContext) {
-        let renderer = WindowRenderer::new(&self.surface);
-        renderer.render(ctx);
+        let renderer_ctx = ctx.create_renderer_context(&self.surface);
+        renderer_ctx.render(ctx);
     }
 }

@@ -1,5 +1,6 @@
 pub(crate) use context::GraphicsContext;
-pub(crate) use window_renderer::WindowRenderer;
+pub(crate) use renderer::RendererContext;
 
 mod context;
-mod window_renderer;
+mod renderer;
+mod shaders;

@@ -5,9 +5,11 @@ use std::{env, fs};
 
 use shaderc::{CompileOptions, Compiler, ShaderKind};
 
+const SRC_PREFIX: &str = "src/graphics/shaders/";
+
 fn compile_shader(src_path: &str, stage: ShaderKind) -> Vec<u32> {
-    let src_path = Path::new(src_path);
-    let src = fs::read_to_string(src_path).unwrap();
+    let src_path = Path::new(SRC_PREFIX).join(src_path);
+    let src = fs::read_to_string(&src_path).unwrap();
 
     Compiler::new()
         .unwrap()
@@ -29,7 +31,7 @@ fn compile_shader(src_path: &str, stage: ShaderKind) -> Vec<u32> {
 
 fn write_shader_spir(file: &mut File, const_name: &str, data: Vec<u32>) {
     file.write_fmt(format_args!(
-        "pub const {}: [u32; {}] = {:?};\n\n",
+        "pub const {}: [u32; {}] = {:?};\n",
         const_name,
         data.len(),
         data
@@ -38,13 +40,14 @@ fn write_shader_spir(file: &mut File, const_name: &str, data: Vec<u32>) {
 }
 
 fn main() {
-    let spir_term_vert = compile_shader("src/backend/shader.vert", ShaderKind::Vertex);
-    let spir_term_frag = compile_shader("src/backend/shader.frag", ShaderKind::Fragment);
-
     let out_path = env::var_os("OUT_DIR").unwrap();
     let dest_path = Path::new(&out_path).join("shaders.rs");
+
+    let sprite_vert_spir = compile_shader("sprite.vert", ShaderKind::Vertex);
+    let sprite_frag_spir = compile_shader("sprite.frag", ShaderKind::Fragment);
+
     let mut dest_file = File::create(dest_path).unwrap();
-    write_shader_spir(&mut dest_file, "SHADER_VERT", spir_term_vert);
-    write_shader_spir(&mut dest_file, "SHADER_FRAG", spir_term_frag);
+    write_shader_spir(&mut dest_file, "SPRITE_VERT", sprite_vert_spir);
+    write_shader_spir(&mut dest_file, "SPRITE_FRAG", sprite_frag_spir);
     dest_file.flush().unwrap();
 }

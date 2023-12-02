@@ -1,11 +1,11 @@
 use std::cell::OnceCell;
 
 use futures_lite::future::block_on;
-use wgpu::{Adapter, CommandEncoder, Device, Instance, Queue, Surface};
+use wgpu::{Adapter, Device, Instance, Queue, Surface};
 use winit::dpi::PhysicalSize;
 
 use super::renderer::Renderer;
-use super::{RendererContext, Viewport};
+use super::viewport::ViewportParams;
 
 pub struct GraphicsContext {
     instance: Instance,
@@ -36,25 +36,6 @@ impl GraphicsContext {
         surface
     }
 
-    pub fn create_renderer_context<'a>(
-        &'a self,
-        surface: &'a Surface,
-        viewport: &'a Viewport,
-    ) -> RendererContext<'a> {
-        let inner = self.inner.get().unwrap();
-        inner.renderer.create_renderer_context(surface, viewport)
-    }
-
-    pub fn render(&self, render_proc: impl FnOnce(&mut CommandEncoder, &Queue)) {
-        let inner = self.inner.get().unwrap();
-        let encoder_descriptor = wgpu::CommandEncoderDescriptor { label: None };
-        let mut encoder = inner.device.create_command_encoder(&encoder_descriptor);
-        render_proc(&mut encoder, &inner.queue);
-
-        let command_buffer = encoder.finish();
-        inner.queue.submit(std::iter::once(command_buffer));
-    }
-
     pub fn configure_surface(&self, surface: &Surface, size: PhysicalSize<u32>) {
         let inner = self.inner.get().unwrap();
 
@@ -78,6 +59,13 @@ impl GraphicsContext {
                 view_formats: vec![],
             },
         );
+    }
+
+    pub fn render(&self, surface: &Surface, viewport: &ViewportParams) {
+        let inner = self.inner.get().unwrap();
+        inner
+            .renderer
+            .render(surface, viewport, &inner.device, &inner.queue);
     }
 }
 

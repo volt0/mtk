@@ -4,9 +4,9 @@ use wgpu::Surface;
 use winit::dpi::PhysicalSize;
 use winit::event::WindowEvent;
 
-use crate::graphics::{GraphicsContext, Viewport};
-use crate::gui::application::ApplicationContext;
+use crate::graphics::{GraphicsContext, ViewportParams};
 
+use super::application::ApplicationContext;
 use super::Widget;
 
 #[derive(Default)]
@@ -14,7 +14,6 @@ pub struct WindowConfig {}
 
 pub struct Window {
     surface: Surface,
-    viewport: Viewport,
     inner: winit::window::Window,
 }
 
@@ -28,13 +27,7 @@ impl Window {
         _ = config;
         _ = root;
 
-        let size = inner.inner_size().to_logical(1.0);
-        let viewport = Viewport::new(size);
-        Window {
-            surface,
-            viewport,
-            inner,
-        }
+        Window { surface, inner }
     }
 
     pub(super) fn handle_event(&self, event: &WindowEvent, ctx: &ApplicationContext) {
@@ -70,8 +63,10 @@ impl Window {
     }
 
     pub(crate) fn redraw(&self, ctx: &GraphicsContext) {
-        let renderer_ctx = ctx.create_renderer_context(&self.surface, &self.viewport);
-        renderer_ctx.render(ctx);
+        let scale_factor = self.inner.scale_factor();
+        let size = self.inner.inner_size();
+        let viewport = ViewportParams::new(size.to_logical(scale_factor));
+        ctx.render(&self.surface, &viewport);
     }
 
     fn resize(&self, size: PhysicalSize<u32>, ctx: &ApplicationContext) {

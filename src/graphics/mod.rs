@@ -1,6 +1,5 @@
 pub(crate) use context::GraphicsContext;
-pub(crate) use renderer::RendererContext;
-pub(crate) use viewport::Viewport;
+pub(crate) use viewport::ViewportParams;
 
 mod context;
 mod renderer;

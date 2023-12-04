@@ -7,7 +7,7 @@ use winit::dpi::PhysicalSize;
 use super::renderer::Renderer;
 use super::viewport::ViewportParams;
 
-pub struct GraphicsContext {
+pub(crate) struct GraphicsContext {
     instance: Instance,
     inner: OnceCell<GraphicsContextInner>,
 }
@@ -69,7 +69,7 @@ impl GraphicsContext {
     }
 }
 
-pub struct GraphicsContextInner {
+struct GraphicsContextInner {
     device: Device,
     queue: Queue,
     adapter: Adapter,
@@ -77,7 +77,7 @@ pub struct GraphicsContextInner {
 }
 
 impl GraphicsContextInner {
-    pub fn new(instance: &Instance, surface: &Surface) -> Self {
+    fn new(instance: &Instance, surface: &Surface) -> Self {
         let adapter_options = wgpu::RequestAdapterOptions {
             compatible_surface: Some(&surface),
             ..Default::default()

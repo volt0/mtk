@@ -4,7 +4,7 @@ use winit::dpi::LogicalSize;
 
 #[repr(C)]
 #[derive(Copy, Clone, Pod, Zeroable)]
-pub struct ViewportParams {
+pub(crate) struct ViewportParams {
     projection_matrix: [[f32; 4]; 4],
 }
 

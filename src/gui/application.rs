@@ -1,9 +1,10 @@
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
+use std::rc::Rc;
 
 use winit::event::{Event, StartCause, WindowEvent};
 use winit::event_loop::{EventLoopBuilder, EventLoopWindowTarget};
-use winit::window::{WindowBuilder, WindowId};
+use winit::window::WindowId;
 
 use crate::graphics::GraphicsContext;
 
@@ -13,7 +14,7 @@ use super::Widget;
 #[derive(Default)]
 pub struct ApplicationConfig;
 
-pub struct Application {
+struct Application {
     graphics_ctx: GraphicsContext,
     inner: RefCell<ApplicationInner>,
 }
@@ -39,7 +40,7 @@ impl<'a> Application {
     }
 
     #[inline(always)]
-    fn add_window(&self, id: WindowId, window: Window) {
+    fn add_window(&self, id: WindowId, window: Rc<Window>) {
         let mut inner = self.inner.borrow_mut();
         inner.windows.insert(id, window);
     }
@@ -75,7 +76,7 @@ impl<'a> Application {
 
 struct ApplicationInner {
     state: ApplicationState,
-    windows: HashMap<WindowId, Window>,
+    windows: HashMap<WindowId, Rc<Window>>,
 }
 
 impl Default for ApplicationInner {
@@ -93,19 +94,18 @@ pub struct ApplicationContext<'a> {
 }
 
 impl<'a> ApplicationContext<'a> {
-    pub fn create_window(&self, root: Box<dyn Widget>) {
-        let window_inner = WindowBuilder::new()
-            .with_title("!!force_floating;")
-            .build(self.event_loop)
-            .unwrap();
-        let renderer = self.inner.graphics_ctx.create_surface(&window_inner);
-
-        let window_id = window_inner.id();
-        let window = Window::new(WindowConfig::default(), root, renderer, window_inner);
+    pub fn create_window(&self, root: Rc<dyn Widget>) {
+        let window = Window::new(
+            WindowConfig::default(),
+            root,
+            self.event_loop,
+            &self.inner.graphics_ctx,
+        );
+        let window_id = window.id();
         self.inner.add_window(window_id, window);
     }
 
-    pub fn graphics(&self) -> &GraphicsContext {
+    pub(crate) fn graphics(&self) -> &GraphicsContext {
         &self.inner.graphics_ctx
     }
 }

@@ -21,7 +21,7 @@ struct Sprite {
     mode: u32,
 }
 
-pub struct Renderer {
+pub(super) struct Renderer {
     viewport_buffer: Buffer,
     viewport_bind_group: wgpu::BindGroup,
     buffers_bind_group: wgpu::BindGroup,

@@ -1,8 +1,11 @@
 use std::default::Default;
+use std::rc::Rc;
 
 use wgpu::Surface;
 use winit::dpi::PhysicalSize;
 use winit::event::WindowEvent;
+use winit::event_loop::EventLoopWindowTarget;
+use winit::window::{WindowBuilder, WindowId};
 
 use crate::graphics::{GraphicsContext, ViewportParams};
 
@@ -14,20 +17,35 @@ pub struct WindowConfig {}
 
 pub struct Window {
     surface: Surface,
+    root: Rc<dyn Widget>,
     inner: winit::window::Window,
 }
 
 impl Window {
     pub(super) fn new(
         config: WindowConfig,
-        root: Box<dyn Widget>,
-        surface: Surface,
-        inner: winit::window::Window,
-    ) -> Self {
+        root: Rc<dyn Widget>,
+        event_loop: &EventLoopWindowTarget<()>,
+        graphics_ctx: &GraphicsContext,
+    ) -> Rc<Self> {
         _ = config;
-        _ = root;
 
-        Window { surface, inner }
+        let inner = WindowBuilder::new()
+            .with_title("!!force_floating;")
+            .build(event_loop)
+            .unwrap();
+
+        let surface = graphics_ctx.create_surface(&inner);
+
+        Rc::new(Window {
+            surface,
+            root,
+            inner,
+        })
+    }
+
+    pub(super) fn id(&self) -> WindowId {
+        self.inner.id()
     }
 
     pub(super) fn handle_event(&self, event: &WindowEvent, ctx: &ApplicationContext) {
@@ -62,7 +80,7 @@ impl Window {
         }
     }
 
-    pub(crate) fn redraw(&self, ctx: &GraphicsContext) {
+    pub(super) fn redraw(&self, ctx: &GraphicsContext) {
         let scale_factor = self.inner.scale_factor();
         let size = self.inner.inner_size();
         let viewport = ViewportParams::new(size.to_logical(scale_factor));

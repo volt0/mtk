@@ -1,64 +1,49 @@
 use mtk::gui::run_app;
 
 mod demo_widgets {
+    use std::cell::Cell;
     use std::rc::Rc;
+
+    use num_traits::cast;
+
     use mtk::gui::geometry::{Size, SizeConstraint};
     use mtk::gui::Widget;
 
     pub struct DemoContainer {
-        children: Vec<Rc<dyn Widget>>,
+        slots: Vec<DemoContainerSlot>,
+    }
+
+    struct DemoContainerSlot {
+        widget: Rc<dyn Widget>,
+        size: Cell<Size>,
     }
 
     impl Widget for DemoContainer {
         fn measure(&self, constraint: &SizeConstraint) -> SizeConstraint {
-            // let mut min_height = constraint.min.height;
-            // let mut max_height = constraint.max.height;
-            // for child in self.children.iter().map(Rc::as_ref) {
-            //     let child_constraint = child.measure(constraint);
-            //     min_height = min_height.min(child_constraint.min.height);
-            //     max_height = max_height.max(child_constraint.max.height);
-            // }
-            todo!()
+            constraint.clone()
         }
 
-        fn layout(&self, constraint: SizeConstraint) -> Size {
-            todo!()
+        fn layout(&self, constraint: &SizeConstraint) -> Size {
+            let slot_width_frac: f32 = cast(self.slots.len()).unwrap();
+            let min_slot_width = constraint.min.width / slot_width_frac;
+            let max_slot_width = constraint.max.width / slot_width_frac;
+            for slot in self.slots.iter() {
+                let slot_constraint = SizeConstraint {
+                    min: Size {
+                        width: min_slot_width,
+                        height: constraint.min.height,
+                    },
+                    max: Size {
+                        width: max_slot_width,
+                        height: constraint.max.height,
+                    },
+                };
+                let slot_size = slot.widget.layout(&slot_constraint);
+                slot.size.set(slot_size);
+            }
+            constraint.max.clone()
         }
     }
-
-    //     impl Widget for DemoContainer {
-    //         fn iter_children<'a>(&'a self) -> Box<dyn Iterator<Item = WidgetId> + 'a> {
-    //             Box::new(self.children.iter().cloned())
-    //         }
-    //
-    //         fn layout(&self, context: &mut LayoutContext, constraint: SizeConstraint) -> Size {
-    //             let item_constraint = SizeConstraint {
-    //                 min: Size {
-    //                     width: constraint.min.width / (self.children.len() as f32),
-    //                     height: constraint.min.height,
-    //                 },
-    //                 max: Size {
-    //                     width: constraint.max.width / (self.children.len() as f32),
-    //                     height: constraint.max.height,
-    //                 },
-    //             };
-    //
-    //             let mut size = Size {
-    //                 width: 0.0,
-    //                 height: constraint.max.height,
-    //             };
-    //             for child_widget_id in self.children.iter() {
-    //                 let item_size =
-    //                     context.layout_widget(child_widget_id.clone(), item_constraint.clone());
-    //                 size.width += item_size.width;
-    //             }
-    //
-    //             Size {
-    //                 width: size.width,
-    //                 height: size.height,
-    //             }
-    //         }
-    //     }
 
     pub struct DemoWidget;
 
@@ -67,16 +52,25 @@ mod demo_widgets {
             constraint.clone()
         }
 
-        fn layout(&self, constraint: SizeConstraint) -> Size {
+        fn layout(&self, constraint: &SizeConstraint) -> Size {
             constraint.max.clone()
         }
     }
 
-    pub fn create_demo_container(children: Vec<Rc<dyn Widget>>) -> Rc<DemoContainer> {
-        Rc::new(DemoContainer { children })
+    pub fn create_demo_container(
+        children: impl IntoIterator<Item = Rc<dyn Widget>>,
+    ) -> Rc<dyn Widget> {
+        let mut slots = vec![];
+        for item in children {
+            slots.push(DemoContainerSlot {
+                widget: item,
+                size: Cell::new(Size::zero()),
+            })
+        }
+        Rc::new(DemoContainer { slots })
     }
 
-    pub fn create_demo_widget() -> Rc<DemoWidget> {
+    pub fn create_demo_widget() -> Rc<dyn Widget> {
         Rc::new(DemoWidget)
     }
 }
@@ -87,10 +81,7 @@ fn main() {
     run_app(&Default::default(), |ctx| {
         ctx.create_window(create_demo_container(vec![
             create_demo_widget(),
-            create_demo_container(vec![
-                create_demo_widget(),
-                create_demo_widget(),
-            ])
+            create_demo_container(vec![create_demo_widget(), create_demo_widget()]),
         ]));
     });
 }

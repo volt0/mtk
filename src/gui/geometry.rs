@@ -19,3 +19,10 @@ pub struct SizeConstraint {
     pub min: Size,
     pub max: Size,
 }
+
+impl SizeConstraint {
+    #[inline(always)]
+    pub fn width_diff(&self) -> f32 {
+        self.max.width - self.min.width
+    }
+}

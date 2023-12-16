@@ -5,3 +5,4 @@ mod context;
 mod renderer;
 mod shaders;
 mod viewport;
+mod canvas;

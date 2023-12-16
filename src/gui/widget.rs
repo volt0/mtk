@@ -1,4 +1,6 @@
-use crate::gui::geometry::{Size, SizeConstraint};
+use super::layout::{Size, SizeConstraint};
+
+pub type WidgetRef = Box<dyn Widget>;
 
 pub trait Widget {
     fn measure(&self, constraint: &SizeConstraint) -> SizeConstraint;

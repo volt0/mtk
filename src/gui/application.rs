@@ -8,8 +8,8 @@ use winit::window::WindowId;
 
 use crate::graphics::GraphicsContext;
 
+use super::widget::WidgetRef;
 use super::window::{Window, WindowConfig};
-use super::Widget;
 
 #[derive(Default)]
 pub struct ApplicationConfig;
@@ -94,7 +94,7 @@ pub struct ApplicationContext<'a> {
 }
 
 impl<'a> ApplicationContext<'a> {
-    pub fn create_window(&self, root: Rc<dyn Widget>) {
+    pub fn create_window(&self, root: WidgetRef) {
         let window = Window::new(
             WindowConfig::default(),
             root,

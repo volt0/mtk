@@ -10,21 +10,21 @@ use winit::window::{WindowBuilder, WindowId};
 use crate::graphics::{GraphicsContext, ViewportParams};
 
 use super::application::ApplicationContext;
-use super::Widget;
+use super::widget::WidgetRef;
 
 #[derive(Default)]
 pub struct WindowConfig {}
 
 pub struct Window {
     surface: Surface,
-    root: Rc<dyn Widget>,
+    root: WidgetRef,
     inner: winit::window::Window,
 }
 
 impl Window {
     pub(super) fn new(
         config: WindowConfig,
-        root: Rc<dyn Widget>,
+        root: WidgetRef,
         event_loop: &EventLoopWindowTarget<()>,
         graphics_ctx: &GraphicsContext,
     ) -> Rc<Self> {

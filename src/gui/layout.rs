@@ -26,3 +26,9 @@ impl SizeConstraint {
         self.max.width - self.min.width
     }
 }
+
+pub enum LayoutHint {
+    Preferred,
+    Expand,
+    Shrink,
+}

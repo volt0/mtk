@@ -2,11 +2,11 @@ use mtk::gui::run_app;
 
 mod demo_widgets {
     use std::cell::Cell;
-    use std::rc::Rc;
 
     use num_traits::cast;
 
-    use mtk::gui::geometry::{Size, SizeConstraint};
+    use mtk::gui::layout::{Size, SizeConstraint};
+    use mtk::gui::widget::WidgetRef;
     use mtk::gui::Widget;
 
     pub struct DemoContainer {
@@ -14,7 +14,7 @@ mod demo_widgets {
     }
 
     struct DemoContainerSlot {
-        widget: Rc<dyn Widget>,
+        widget: WidgetRef,
         size: Cell<Size>,
     }
 
@@ -57,9 +57,7 @@ mod demo_widgets {
         }
     }
 
-    pub fn create_demo_container(
-        children: impl IntoIterator<Item = Rc<dyn Widget>>,
-    ) -> Rc<dyn Widget> {
+    pub fn create_demo_container(children: impl IntoIterator<Item = WidgetRef>) -> WidgetRef {
         let mut slots = vec![];
         for item in children {
             slots.push(DemoContainerSlot {
@@ -67,11 +65,11 @@ mod demo_widgets {
                 size: Cell::new(Size::zero()),
             })
         }
-        Rc::new(DemoContainer { slots })
+        Box::new(DemoContainer { slots })
     }
 
-    pub fn create_demo_widget() -> Rc<dyn Widget> {
-        Rc::new(DemoWidget)
+    pub fn create_demo_widget() -> WidgetRef {
+        Box::new(DemoWidget)
     }
 }
 

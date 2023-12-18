@@ -2,6 +2,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
+use winit::dpi::PhysicalSize;
 use winit::event::{Event, StartCause, WindowEvent};
 use winit::event_loop::{EventLoopBuilder, EventLoopWindowTarget};
 use winit::window::WindowId;
@@ -58,10 +59,15 @@ impl<'a> Application {
     }
 
     #[inline(always)]
-    fn dispatch_event(&self, window_id: WindowId, event: &WindowEvent, ctx: &ApplicationContext) {
+    fn dispatch_resize(
+        &self,
+        window_id: WindowId,
+        size: PhysicalSize<u32>,
+        ctx: &ApplicationContext,
+    ) {
         let inner = self.inner.borrow();
         if let Some(window) = inner.windows.get(&window_id) {
-            window.handle_event(event, ctx);
+            window.resize(size, ctx);
         }
     }
 
@@ -70,6 +76,14 @@ impl<'a> Application {
         let inner = self.inner.borrow();
         if let Some(window) = inner.windows.get(&window_id) {
             window.redraw(&self.graphics_ctx);
+        }
+    }
+
+    #[inline(always)]
+    fn dispatch_event(&self, window_id: WindowId, event: &WindowEvent, ctx: &ApplicationContext) {
+        let inner = self.inner.borrow();
+        if let Some(window) = inner.windows.get(&window_id) {
+            window.handle_event(event, ctx);
         }
     }
 }
@@ -115,6 +129,11 @@ impl<'a> ApplicationContext<'a> {
     fn dispatch_event(&self, window_id: WindowId, event: &WindowEvent) {
         self.inner.dispatch_event(window_id, event, self);
     }
+
+    #[inline(always)]
+    fn dispatch_resize(&self, window_id: WindowId, size: PhysicalSize<u32>) {
+        self.inner.dispatch_resize(window_id, size, self);
+    }
 }
 
 pub fn run_app(config: &ApplicationConfig, init: impl FnOnce(&ApplicationContext) + 'static) {
@@ -141,6 +160,7 @@ pub fn run_app(config: &ApplicationConfig, init: impl FnOnce(&ApplicationContext
                 window_id,
             } => match event {
                 WindowEvent::CloseRequested => ctx.inner.close_window(window_id),
+                WindowEvent::Resized(size) => ctx.dispatch_resize(window_id, size.clone()),
                 event => ctx.dispatch_event(window_id, event),
             },
 

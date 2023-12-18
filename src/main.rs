@@ -5,7 +5,7 @@ use mtk::gui::run_app;
 mod demo_widgets {
     use std::cell::RefCell;
 
-    use num_traits::cast;
+    use num_traits::ToPrimitive;
     use wgpu::Color;
 
     use mtk::graphics::Canvas;
@@ -32,19 +32,33 @@ mod demo_widgets {
         }
 
         fn layout(&self, rect: &Rect) -> Size {
-            let slot_width = rect.width / cast::<usize, f32>(self.slots.len()).unwrap();
+            let num_slots = self.slots.len().to_u32().unwrap();
+            let stride = rect.width / num_slots;
+            let stride_mod = rect.width % num_slots;
+
+            let mut x = rect.x.to_u32().unwrap();
             for (i, slot) in self.slots.iter().enumerate() {
+                let mut slot_width = stride;
+                if i < (stride_mod as usize) {
+                    slot_width += 1;
+                }
+
                 let slot_rect = Rect {
-                    x: rect.x + cast::<usize, f32>(i).unwrap() * slot_width,
+                    x: x.to_i32().unwrap(),
                     y: rect.y,
                     width: slot_width,
                     height: rect.height,
                 };
 
                 let _ = slot.widget.layout(&slot_rect);
-                let mut inner = slot.inner.borrow_mut();
-                inner.rect = slot_rect;
+                {
+                    let mut inner = slot.inner.borrow_mut();
+                    inner.rect = slot_rect;
+                }
+
+                x += slot_width;
             }
+
             rect.size()
         }
 

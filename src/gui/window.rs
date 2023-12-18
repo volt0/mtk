@@ -33,6 +33,7 @@ impl Window {
 
         let inner = WindowBuilder::new()
             .with_title("!!force_floating;")
+            .with_inner_size(PhysicalSize::new(800, 600))
             .build(event_loop)
             .unwrap();
 
@@ -49,9 +50,46 @@ impl Window {
         self.inner.id()
     }
 
+    pub(super) fn redraw(&self, ctx: &GraphicsContext) {
+        let scale_factor = self.inner.scale_factor();
+        let size = self.inner.inner_size().to_logical(scale_factor);
+        let rect = {
+            let size: Size = size.clone().into();
+            size.to_rect()
+        };
+        let viewport = ViewportParams::new(size);
+        ctx.render(
+            |canvas| self.root.paint(canvas, &rect),
+            &self.surface,
+            &viewport,
+        );
+    }
+
+    pub(super) fn resize(&self, size: PhysicalSize<u32>, ctx: &ApplicationContext) {
+        {
+            let scale_factor = self.inner.scale_factor();
+            let size = self.inner.inner_size().to_logical(scale_factor);
+            let rect = {
+                let size: Size = size.clone().into();
+                size.to_rect()
+            };
+            let size_constraint = SizeConstraint {
+                min: Size::zero(),
+                max: rect.size(),
+            };
+
+            let root = &self.root;
+            let _ = root.measure(&size_constraint, Default::default(), Default::default());
+            let _ = root.layout(&rect);
+        }
+
+        let graphics_ctx = ctx.graphics();
+        graphics_ctx.configure_surface(&self.surface, size);
+    }
+
     pub(super) fn handle_event(&self, event: &WindowEvent, ctx: &ApplicationContext) {
+        _ = ctx;
         match event {
-            WindowEvent::Resized(size) => self.resize(size.clone(), ctx),
             // WindowEvent::Moved(_) => {}
             // WindowEvent::CloseRequested => {}
             // WindowEvent::Destroyed => {}
@@ -79,42 +117,5 @@ impl Window {
             // WindowEvent::Occluded(_) => {}
             _ => {}
         }
-    }
-
-    pub(super) fn redraw(&self, ctx: &GraphicsContext) {
-        let scale_factor = self.inner.scale_factor();
-        let size = self.inner.inner_size().to_logical(scale_factor);
-        let rect = {
-            let size: Size = size.clone().into();
-            size.to_rect()
-        };
-        let viewport = ViewportParams::new(size);
-        ctx.render(
-            |canvas| self.root.paint(canvas, &rect),
-            &self.surface,
-            &viewport,
-        );
-    }
-
-    fn resize(&self, size: PhysicalSize<u32>, ctx: &ApplicationContext) {
-        {
-            let scale_factor = self.inner.scale_factor();
-            let size = self.inner.inner_size().to_logical(scale_factor);
-            let rect = {
-                let size: Size = size.clone().into();
-                size.to_rect()
-            };
-            let size_constraint = SizeConstraint {
-                min: Size::zero(),
-                max: rect.size(),
-            };
-            let _ = self
-                .root
-                .measure(&size_constraint, Default::default(), Default::default());
-            let _ = self.root.layout(&rect);
-        }
-
-        let graphics_ctx = ctx.graphics();
-        graphics_ctx.configure_surface(&self.surface, size);
     }
 }

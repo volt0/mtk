@@ -187,12 +187,7 @@ impl Renderer {
                         view: &view,
                         resolve_target: None,
                         ops: wgpu::Operations {
-                            load: wgpu::LoadOp::Clear(Color {
-                                r: 0.5,
-                                g: 0.6,
-                                b: 0.7,
-                                a: 1.0,
-                            }),
+                            load: wgpu::LoadOp::Clear(Color::BLACK),
                             store: wgpu::StoreOp::Store,
                         },
                     })],

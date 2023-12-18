@@ -8,6 +8,7 @@ use winit::event_loop::EventLoopWindowTarget;
 use winit::window::{WindowBuilder, WindowId};
 
 use crate::graphics::{GraphicsContext, ViewportParams};
+use crate::gui::layout::{Size, SizeConstraint};
 
 use super::application::ApplicationContext;
 use super::widget::WidgetRef;
@@ -82,12 +83,37 @@ impl Window {
 
     pub(super) fn redraw(&self, ctx: &GraphicsContext) {
         let scale_factor = self.inner.scale_factor();
-        let size = self.inner.inner_size();
-        let viewport = ViewportParams::new(size.to_logical(scale_factor));
-        ctx.render(&self.surface, &viewport);
+        let size = self.inner.inner_size().to_logical(scale_factor);
+        let rect = {
+            let size: Size = size.clone().into();
+            size.to_rect()
+        };
+        let viewport = ViewportParams::new(size);
+        ctx.render(
+            |canvas| self.root.paint(canvas, &rect),
+            &self.surface,
+            &viewport,
+        );
     }
 
     fn resize(&self, size: PhysicalSize<u32>, ctx: &ApplicationContext) {
+        {
+            let scale_factor = self.inner.scale_factor();
+            let size = self.inner.inner_size().to_logical(scale_factor);
+            let rect = {
+                let size: Size = size.clone().into();
+                size.to_rect()
+            };
+            let size_constraint = SizeConstraint {
+                min: Size::zero(),
+                max: rect.size(),
+            };
+            let _ = self
+                .root
+                .measure(&size_constraint, Default::default(), Default::default());
+            let _ = self.root.layout(&rect);
+        }
+
         let graphics_ctx = ctx.graphics();
         graphics_ctx.configure_surface(&self.surface, size);
     }

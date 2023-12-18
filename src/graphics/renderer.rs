@@ -3,23 +3,14 @@ use std::iter::once;
 use std::mem::size_of;
 use std::slice;
 
-use bytemuck::{cast_slice, Pod, Zeroable};
+use bytemuck::cast_slice;
 use image::{DynamicImage, GenericImageView};
-use wgpu::{Buffer, Device, Queue, RenderPipeline, Surface, Texture};
+use wgpu::{Buffer, Color, Device, Queue, RenderPipeline, Surface, Texture};
 
-use super::shaders;
+use crate::graphics::sprite::Sprite;
+
 use super::viewport::ViewportParams;
-
-#[repr(C)]
-#[derive(Copy, Clone, Pod, Zeroable)]
-struct Sprite {
-    position: [u32; 2],
-    size: [u32; 2],
-    sprite_offset: [u32; 2],
-    center_offset: [u32; 2],
-    color: [u8; 4],
-    mode: u32,
-}
+use super::{shaders, Canvas};
 
 pub(super) struct Renderer {
     viewport_buffer: Buffer,
@@ -167,6 +158,7 @@ impl Renderer {
 
     pub fn render(
         &self,
+        callback: impl FnOnce(&mut Canvas),
         surface: &Surface,
         viewport: &ViewportParams,
         device: &Device,
@@ -180,7 +172,12 @@ impl Renderer {
             let encoder_descriptor = wgpu::CommandEncoderDescriptor { label: None };
             let mut encoder = device.create_command_encoder(&encoder_descriptor);
 
-            let vbo = _create_test_vbo(device, queue);
+            let vbo = init_vbo(device);
+            {
+                let mut canvas = Canvas::new();
+                callback(&mut canvas);
+                canvas.deploy(&vbo, queue);
+            }
 
             self.setup_viewport(viewport, queue);
             {
@@ -190,7 +187,7 @@ impl Renderer {
                         view: &view,
                         resolve_target: None,
                         ops: wgpu::Operations {
-                            load: wgpu::LoadOp::Clear(wgpu::Color {
+                            load: wgpu::LoadOp::Clear(Color {
                                 r: 0.5,
                                 g: 0.6,
                                 b: 0.7,
@@ -333,6 +330,15 @@ fn init_buffers_bind_group(
     })
 }
 
+fn init_vbo(device: &Device) -> Buffer {
+    device.create_buffer(&wgpu::BufferDescriptor {
+        size: 65536,
+        usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+        label: None,
+    })
+}
+
 fn _load_test_font(queue: &Queue, texture: &Texture) {
     let mut font_data = Vec::<u8>::with_capacity(65536);
     for y in 0u8..=255u8 {
@@ -382,46 +388,4 @@ fn _load_test_image(queue: &Queue, image: &DynamicImage, texture: &Texture) {
         },
         image_texture_size,
     );
-}
-
-fn _create_test_vbo(device: &Device, queue: &Queue) -> Buffer {
-    let vbo = device.create_buffer(&wgpu::BufferDescriptor {
-        size: 65536,
-        usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
-        mapped_at_creation: false,
-        label: None,
-    });
-
-    queue.write_buffer(
-        &vbo,
-        0,
-        cast_slice(&[
-            Sprite {
-                position: [100, 100],
-                size: [64, 64],
-                sprite_offset: [0, 0],
-                center_offset: [0, 0],
-                color: [255, 127, 0, 255],
-                mode: 0,
-            },
-            Sprite {
-                position: [200, 100],
-                size: [200, 200],
-                sprite_offset: [0, 0],
-                center_offset: [0, 0],
-                color: [255, 127, 0, 255],
-                mode: 1,
-            },
-            Sprite {
-                position: [400, 100],
-                size: [200, 200],
-                sprite_offset: [0, 0],
-                center_offset: [0, 0],
-                color: [0, 127, 255, 255],
-                mode: 3,
-            },
-        ]),
-    );
-
-    vbo
 }

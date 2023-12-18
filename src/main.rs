@@ -1,11 +1,15 @@
+use wgpu::Color;
+
 use mtk::gui::run_app;
 
 mod demo_widgets {
-    use std::cell::Cell;
+    use std::cell::RefCell;
 
     use num_traits::cast;
+    use wgpu::Color;
 
-    use mtk::gui::layout::{Size, SizeConstraint};
+    use mtk::graphics::Canvas;
+    use mtk::gui::layout::{LayoutHint, Rect, Size, SizeConstraint};
     use mtk::gui::widget::WidgetRef;
     use mtk::gui::Widget;
 
@@ -15,45 +19,56 @@ mod demo_widgets {
 
     struct DemoContainerSlot {
         widget: WidgetRef,
-        size: Cell<Size>,
+        inner: RefCell<DemoContainerSlotInner>,
+    }
+
+    struct DemoContainerSlotInner {
+        rect: Rect,
     }
 
     impl Widget for DemoContainer {
-        fn measure(&self, constraint: &SizeConstraint) -> SizeConstraint {
-            constraint.clone()
+        fn measure(&self, constraint: &SizeConstraint, _: LayoutHint, _: LayoutHint) -> Size {
+            constraint.max.clone()
         }
 
-        fn layout(&self, constraint: &SizeConstraint) -> Size {
-            let slot_width_frac: f32 = cast(self.slots.len()).unwrap();
-            let min_slot_width = constraint.min.width / slot_width_frac;
-            let max_slot_width = constraint.max.width / slot_width_frac;
-            for slot in self.slots.iter() {
-                let slot_constraint = SizeConstraint {
-                    min: Size {
-                        width: min_slot_width,
-                        height: constraint.min.height,
-                    },
-                    max: Size {
-                        width: max_slot_width,
-                        height: constraint.max.height,
-                    },
+        fn layout(&self, rect: &Rect) -> Size {
+            let slot_width = rect.width / cast::<usize, f32>(self.slots.len()).unwrap();
+            for (i, slot) in self.slots.iter().enumerate() {
+                let slot_rect = Rect {
+                    x: rect.x + cast::<usize, f32>(i).unwrap() * slot_width,
+                    y: rect.y,
+                    width: slot_width,
+                    height: rect.height,
                 };
-                let slot_size = slot.widget.layout(&slot_constraint);
-                slot.size.set(slot_size);
+
+                let _ = slot.widget.layout(&slot_rect);
+                let mut inner = slot.inner.borrow_mut();
+                inner.rect = slot_rect;
             }
-            constraint.max.clone()
+            rect.size()
+        }
+
+        fn paint(&self, canvas: &mut Canvas, _: &Rect) {
+            for slot in self.slots.iter() {
+                let inner = slot.inner.borrow();
+                slot.widget.paint(canvas, &inner.rect);
+            }
         }
     }
 
-    pub struct DemoWidget;
+    pub struct DemoWidget(Color);
 
     impl Widget for DemoWidget {
-        fn measure(&self, constraint: &SizeConstraint) -> SizeConstraint {
-            constraint.clone()
+        fn measure(&self, constraint: &SizeConstraint, _: LayoutHint, _: LayoutHint) -> Size {
+            constraint.max.clone()
         }
 
-        fn layout(&self, constraint: &SizeConstraint) -> Size {
-            constraint.max.clone()
+        fn layout(&self, rect: &Rect) -> Size {
+            rect.size()
+        }
+
+        fn paint(&self, canvas: &mut Canvas, rect: &Rect) {
+            canvas.draw_rect(rect, &self.0)
         }
     }
 
@@ -62,14 +77,16 @@ mod demo_widgets {
         for item in children {
             slots.push(DemoContainerSlot {
                 widget: item,
-                size: Cell::new(Size::zero()),
+                inner: RefCell::new(DemoContainerSlotInner {
+                    rect: Size::zero().to_rect(),
+                }),
             })
         }
         Box::new(DemoContainer { slots })
     }
 
-    pub fn create_demo_widget() -> WidgetRef {
-        Box::new(DemoWidget)
+    pub fn create_demo_widget(color: Color) -> WidgetRef {
+        Box::new(DemoWidget(color))
     }
 }
 
@@ -78,8 +95,11 @@ fn main() {
 
     run_app(&Default::default(), |ctx| {
         ctx.create_window(create_demo_container(vec![
-            create_demo_widget(),
-            create_demo_container(vec![create_demo_widget(), create_demo_widget()]),
+            create_demo_widget(Color::RED),
+            create_demo_container(vec![
+                create_demo_widget(Color::GREEN),
+                create_demo_widget(Color::BLUE),
+            ]),
         ]));
     });
 }

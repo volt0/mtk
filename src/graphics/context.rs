@@ -4,6 +4,8 @@ use futures_lite::future::block_on;
 use wgpu::{Adapter, Device, Instance, Queue, Surface};
 use winit::dpi::PhysicalSize;
 
+use crate::graphics::Canvas;
+
 use super::renderer::Renderer;
 use super::viewport::ViewportParams;
 
@@ -61,11 +63,16 @@ impl GraphicsContext {
         );
     }
 
-    pub fn render(&self, surface: &Surface, viewport: &ViewportParams) {
+    pub fn render(
+        &self,
+        callback: impl FnOnce(&mut Canvas),
+        surface: &Surface,
+        viewport: &ViewportParams,
+    ) {
         let inner = self.inner.get().unwrap();
         inner
             .renderer
-            .render(surface, viewport, &inner.device, &inner.queue);
+            .render(callback, surface, viewport, &inner.device, &inner.queue);
     }
 }
 

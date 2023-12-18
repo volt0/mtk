@@ -1,7 +1,16 @@
+use bytemuck::{Pod, Zeroable};
 use num_traits::ToPrimitive;
 use winit::dpi::LogicalSize;
 
-#[derive(Debug, Clone)]
+#[repr(C)]
+#[derive(Debug, Copy, Clone, Pod, Zeroable)]
+pub struct Position {
+    pub x: u32,
+    pub y: u32,
+}
+
+#[repr(C)]
+#[derive(Debug, Copy, Clone, Pod, Zeroable)]
 pub struct Size {
     pub width: u32,
     pub height: u32,
@@ -36,7 +45,8 @@ impl Size {
     }
 }
 
-#[derive(Debug, Clone)]
+#[repr(C)]
+#[derive(Debug, Copy, Clone, Pod, Zeroable)]
 pub struct Rect {
     pub x: i32,
     pub y: i32,

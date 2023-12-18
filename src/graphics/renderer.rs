@@ -1,13 +1,16 @@
 use std::borrow::Cow;
+use std::cell::RefCell;
 use std::iter::once;
 use std::mem::size_of;
 use std::slice;
 
 use bytemuck::cast_slice;
 use image::{DynamicImage, GenericImageView};
-use wgpu::{Buffer, Color, Device, Queue, RenderPipeline, Surface, Texture};
+use num_traits::ToPrimitive;
+use wgpu::{Buffer, Color, Device, Extent3d, Queue, RenderPipeline, Surface, Texture};
 
 use crate::graphics::sprite::Sprite;
+use crate::gui::layout::Rect;
 
 use super::viewport::ViewportParams;
 use super::{shaders, Canvas};
@@ -17,6 +20,8 @@ pub(super) struct Renderer {
     viewport_bind_group: wgpu::BindGroup,
     buffers_bind_group: wgpu::BindGroup,
     pipeline: RenderPipeline,
+    font_texture: Texture,
+    font_data: RefCell<Vec<u8>>,
 }
 
 impl Renderer {
@@ -102,8 +107,8 @@ impl Renderer {
                     attributes: &wgpu::vertex_attr_array![
                         0 => Uint32x2,
                         1 => Uint32x2,
-                        2 => Uint32x2,
-                        3 => Uint32x2,
+                        2 => Float32x2,
+                        3 => Float32x2,
                         4 => Unorm8x4,
                         5 => Uint32
                     ],
@@ -145,7 +150,11 @@ impl Renderer {
             &font_texture,
         );
 
-        _load_test_font(queue, &font_texture);
+        let mut font_data = Vec::<u8>::with_capacity(65536);
+        unsafe {
+            font_data.set_len(65536);
+        }
+
         _load_test_image(queue, &test_image, &image_texture);
 
         Renderer {
@@ -153,6 +162,8 @@ impl Renderer {
             viewport_bind_group,
             buffers_bind_group,
             pipeline,
+            font_texture,
+            font_data: RefCell::new(font_data),
         }
     }
 
@@ -173,11 +184,11 @@ impl Renderer {
             let mut encoder = device.create_command_encoder(&encoder_descriptor);
 
             let vbo = init_vbo(device);
-            {
-                let mut canvas = Canvas::new();
+            let vbo_range = {
+                let mut canvas = Canvas::new(self, queue);
                 callback(&mut canvas);
-                canvas.deploy(&vbo, queue);
-            }
+                canvas.deploy(&vbo, queue)
+            };
 
             self.setup_viewport(viewport, queue);
             {
@@ -200,13 +211,53 @@ impl Renderer {
                 render_pass.set_bind_group(0, &self.viewport_bind_group, &[]);
                 render_pass.set_bind_group(1, &self.buffers_bind_group, &[]);
                 render_pass.set_vertex_buffer(0, vbo.slice(..));
-                render_pass.draw(0..4, 0..3);
+                render_pass.draw(0..4, vbo_range);
             }
 
             let command_buffer = encoder.finish();
             queue.submit(once(command_buffer));
         }
         frame.present();
+    }
+
+    pub fn update_font(&self, rect: Rect, font_data: &[u8], queue: &Queue) {
+        {
+            let mut i_from = 0;
+            let mut i_to = 0;
+
+            let x0 = rect.x.to_u32().unwrap();
+            let x_range = x0..(x0 + rect.width);
+
+            let y0 = rect.y.to_u32().unwrap();
+            let y_range = y0..(y0 + rect.height);
+
+            let mut font_data_buffer = self.font_data.borrow_mut();
+            for _ in x_range {
+                for _ in y_range.clone() {
+                    font_data_buffer[i_from] = font_data[i_to];
+                    i_from += 1;
+                    i_to += 1
+                }
+
+                i_to += (256 - rect.width) as usize;
+            }
+        }
+
+        queue.write_texture(
+            wgpu::ImageCopyTexture {
+                texture: &self.font_texture,
+                mip_level: 0,
+                origin: wgpu::Origin3d::ZERO,
+                aspect: wgpu::TextureAspect::All,
+            },
+            cast_slice(self.font_data.borrow().as_slice()),
+            wgpu::ImageDataLayout {
+                offset: 0,
+                bytes_per_row: Some(256),
+                rows_per_image: Some(256),
+            },
+            self.font_texture.size(),
+        );
     }
 
     fn setup_viewport(&self, viewport: &ViewportParams, queue: &Queue) {
@@ -334,34 +385,9 @@ fn init_vbo(device: &Device) -> Buffer {
     })
 }
 
-fn _load_test_font(queue: &Queue, texture: &Texture) {
-    let mut font_data = Vec::<u8>::with_capacity(65536);
-    for y in 0u8..=255u8 {
-        for x in 0u8..=255u8 {
-            font_data.push(x.wrapping_mul(y))
-        }
-    }
-
-    queue.write_texture(
-        wgpu::ImageCopyTexture {
-            texture,
-            mip_level: 0,
-            origin: wgpu::Origin3d::ZERO,
-            aspect: wgpu::TextureAspect::All,
-        },
-        cast_slice(&font_data),
-        wgpu::ImageDataLayout {
-            offset: 0,
-            bytes_per_row: Some(256),
-            rows_per_image: Some(256),
-        },
-        texture.size(),
-    );
-}
-
 fn _load_test_image(queue: &Queue, image: &DynamicImage, texture: &Texture) {
     let image_dimensions = image.dimensions();
-    let image_texture_size = wgpu::Extent3d {
+    let image_texture_size = Extent3d {
         width: image_dimensions.0,
         height: image_dimensions.1,
         depth_or_array_layers: 1,

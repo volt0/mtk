@@ -3,6 +3,8 @@
 layout(location = 0) in vec2 uv;
 layout(location = 1) in flat vec4 sprite_color;
 layout(location = 2) in flat uint sprite_mode;
+layout(location = 3) in vec2 sprite_uv_a;
+
 
 layout(set = 1, binding = 0) uniform texture2D image_texture;
 layout(set = 1, binding = 1) uniform sampler image_sampler;
@@ -34,7 +36,7 @@ void main() {
 
         case MODE_TEXT:
         frag_color = sprite_color;
-        frag_color.a *= textureLod(sampler2D(font_texture, font_sampler), uv, 0).r;
+        frag_color.a *= textureLod(sampler2D(font_texture, font_sampler), sprite_uv_a, 0).r;
         break;
 
         default: discard;

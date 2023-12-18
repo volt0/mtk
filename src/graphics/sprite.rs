@@ -6,11 +6,10 @@ use crate::gui::layout::Rect;
 
 #[repr(C)]
 #[derive(Copy, Clone, Pod, Zeroable)]
-pub(in crate::graphics) struct Sprite {
-    pub position: [u32; 2],
-    pub size: [u32; 2],
-    pub sprite_offset: [u32; 2],
-    pub center_offset: [u32; 2],
+pub struct Sprite {
+    pub rect: Rect,
+    pub sprite_offset: [f32; 2],
+    pub center_offset: [f32; 2],
     pub color: [u8; 4],
     pub mode: u32,
 }
@@ -25,10 +24,9 @@ impl Sprite {
         ];
 
         Sprite {
-            position: [rect.x.to_u32().unwrap(), rect.y.to_u32().unwrap()],
-            size: [rect.width.to_u32().unwrap(), rect.height.to_u32().unwrap()],
-            sprite_offset: [0, 0],
-            center_offset: [0, 0],
+            rect: rect.clone(),
+            sprite_offset: [0.0, 0.0],
+            center_offset: [0.0, 0.0],
             color,
             mode: 0,
         }

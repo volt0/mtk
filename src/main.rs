@@ -1,15 +1,14 @@
-use wgpu::Color;
-
 use mtk::gui::run_app;
+use mtk::gui::style::Color;
 
 mod demo_widgets {
     use std::cell::RefCell;
 
     use num_traits::ToPrimitive;
-    use wgpu::Color;
 
     use mtk::graphics::Canvas;
     use mtk::gui::layout::{LayoutHint, Rect, Size, SizeConstraint};
+    use mtk::gui::style::Color;
     use mtk::gui::widget::WidgetRef;
     use mtk::gui::Widget;
 
@@ -32,21 +31,15 @@ mod demo_widgets {
         }
 
         fn layout(&self, rect: &Rect) -> Size {
-            let num_slots = self.slots.len().to_u32().unwrap();
+            let num_slots = self.slots.len().to_f32().unwrap();
             let stride = rect.width / num_slots;
-            let stride_mod = rect.width % num_slots;
 
-            let mut x = rect.x.to_u32().unwrap();
-            for (i, slot) in self.slots.iter().enumerate() {
-                let mut slot_width = stride;
-                if i < (stride_mod as usize) {
-                    slot_width += 1;
-                }
-
+            let mut x = rect.x;
+            for slot in self.slots.iter() {
                 let slot_rect = Rect {
-                    x: x.to_i32().unwrap(),
+                    x,
                     y: rect.y,
-                    width: slot_width,
+                    width: stride,
                     height: rect.height,
                 };
 
@@ -56,7 +49,7 @@ mod demo_widgets {
                     inner.rect = slot_rect;
                 }
 
-                x += slot_width;
+                x += stride;
             }
 
             rect.size()
@@ -82,7 +75,8 @@ mod demo_widgets {
         }
 
         fn paint(&self, canvas: &mut Canvas, rect: &Rect) {
-            canvas.draw_rect(rect, &self.0)
+            canvas.draw_rect(rect, self.0);
+            canvas.draw_text(rect);
         }
     }
 
@@ -110,6 +104,7 @@ fn main() {
     run_app(&Default::default(), |ctx| {
         ctx.create_window(create_demo_container(vec![
             create_demo_widget(Color::RED),
+            // create_demo_widget(Color::YELLOW),
             create_demo_container(vec![
                 create_demo_widget(Color::GREEN),
                 create_demo_widget(Color::BLUE),

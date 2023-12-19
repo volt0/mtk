@@ -2,24 +2,24 @@ use std::borrow::Cow;
 use std::cell::RefCell;
 use std::iter::once;
 use std::mem::size_of;
+use std::ops::Range;
 use std::slice;
 
 use bytemuck::cast_slice;
 use image::{DynamicImage, GenericImageView};
-use num_traits::ToPrimitive;
 use wgpu::{Buffer, Color, Device, Extent3d, Queue, RenderPipeline, Surface, Texture};
 
 use crate::graphics::sprite::Sprite;
-use crate::gui::layout::Rect;
 
 use super::viewport::ViewportParams;
 use super::{shaders, Canvas};
 
 pub(super) struct Renderer {
     viewport_buffer: Buffer,
-    viewport_bind_group: wgpu::BindGroup,
-    buffers_bind_group: wgpu::BindGroup,
-    pipeline: RenderPipeline,
+    pub(super) viewport_bind_group: wgpu::BindGroup,
+    pub(super) buffers_bind_group: wgpu::BindGroup,
+    pub(super) pipeline: RenderPipeline,
+    pub(super) vbo: Buffer,
     font_texture: Texture,
     font_data: RefCell<Vec<u8>>,
 }
@@ -105,8 +105,8 @@ impl Renderer {
                     array_stride: Self::VBO_STRIDE,
                     step_mode: wgpu::VertexStepMode::Instance,
                     attributes: &wgpu::vertex_attr_array![
-                        0 => Uint32x2,
-                        1 => Uint32x2,
+                        0 => Float32x2,
+                        1 => Float32x2,
                         2 => Float32x2,
                         3 => Float32x2,
                         4 => Unorm8x4,
@@ -135,6 +135,8 @@ impl Renderer {
         let viewport_bind_group =
             init_viewport_bind_group(device, &viewport_bind_group_layout, &viewport_buffer);
 
+        let vbo = init_vbo(device, 65536);
+
         let test_image = image::load_from_memory(include_bytes!(concat!(
             env!("CARGO_MANIFEST_DIR"),
             "/.tmp/test.png"
@@ -162,6 +164,7 @@ impl Renderer {
             viewport_bind_group,
             buffers_bind_group,
             pipeline,
+            vbo,
             font_texture,
             font_data: RefCell::new(font_data),
         }
@@ -183,16 +186,9 @@ impl Renderer {
             let encoder_descriptor = wgpu::CommandEncoderDescriptor { label: None };
             let mut encoder = device.create_command_encoder(&encoder_descriptor);
 
-            let vbo = init_vbo(device);
-            let vbo_range = {
-                let mut canvas = Canvas::new(self, queue);
-                callback(&mut canvas);
-                canvas.deploy(&vbo, queue)
-            };
-
             self.setup_viewport(viewport, queue);
             {
-                let mut render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                let render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                     label: None,
                     color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                         view: &view,
@@ -207,11 +203,8 @@ impl Renderer {
                     occlusion_query_set: None,
                 });
 
-                render_pass.set_pipeline(&self.pipeline);
-                render_pass.set_bind_group(0, &self.viewport_bind_group, &[]);
-                render_pass.set_bind_group(1, &self.buffers_bind_group, &[]);
-                render_pass.set_vertex_buffer(0, vbo.slice(..));
-                render_pass.draw(0..4, vbo_range);
+                let mut canvas = Canvas::new(self, queue, render_pass);
+                callback(&mut canvas);
             }
 
             let command_buffer = encoder.finish();
@@ -220,26 +213,26 @@ impl Renderer {
         frame.present();
     }
 
-    pub fn update_font(&self, rect: Rect, font_data: &[u8], queue: &Queue) {
+    pub fn update_font(
+        &self,
+        x_range: Range<u32>,
+        y_range: Range<u32>,
+        font_data: &[u8],
+        queue: &Queue,
+    ) {
         {
-            let mut i_from = 0;
-            let mut i_to = 0;
-
-            let x0 = rect.x.to_u32().unwrap();
-            let x_range = x0..(x0 + rect.width);
-
-            let y0 = rect.y.to_u32().unwrap();
-            let y_range = y0..(y0 + rect.height);
+            let row_stride = 256 - x_range.len();
 
             let mut font_data_buffer = self.font_data.borrow_mut();
+            let mut i_from = 0;
+            let mut i_to = 0;
             for _ in x_range {
                 for _ in y_range.clone() {
-                    font_data_buffer[i_from] = font_data[i_to];
+                    font_data_buffer[i_to] = font_data[i_from];
                     i_from += 1;
                     i_to += 1
                 }
-
-                i_to += (256 - rect.width) as usize;
+                i_to += row_stride;
             }
         }
 
@@ -376,9 +369,9 @@ fn init_buffers_bind_group(
     })
 }
 
-fn init_vbo(device: &Device) -> Buffer {
+fn init_vbo(device: &Device, size: wgpu::BufferAddress) -> Buffer {
     device.create_buffer(&wgpu::BufferDescriptor {
-        size: 65536,
+        size,
         usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
         mapped_at_creation: false,
         label: None,

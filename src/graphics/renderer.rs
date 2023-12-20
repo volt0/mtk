@@ -7,7 +7,7 @@ use std::slice;
 
 use bytemuck::cast_slice;
 use image::{DynamicImage, GenericImageView};
-use wgpu::{Buffer, Color, Device, Extent3d, Queue, RenderPipeline, Surface, Texture};
+use wgpu::{Buffer, Color, Device, Queue, RenderPipeline, Surface, Texture};
 
 use crate::graphics::sprite::Sprite;
 
@@ -25,111 +25,16 @@ pub(super) struct Renderer {
 }
 
 impl Renderer {
-    pub const VBO_STRIDE: wgpu::BufferAddress = size_of::<Sprite>() as wgpu::BufferAddress;
-
     pub fn new(device: &Device, queue: &Queue, swap_chain_format: wgpu::TextureFormat) -> Self {
-        let viewport_bind_group_layout =
-            device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                entries: &[wgpu::BindGroupLayoutEntry {
-                    binding: 0,
-                    visibility: wgpu::ShaderStages::VERTEX,
-                    ty: wgpu::BindingType::Buffer {
-                        ty: wgpu::BufferBindingType::Uniform,
-                        has_dynamic_offset: false,
-                        min_binding_size: None,
-                    },
-                    count: None,
-                }],
-                label: None,
-            });
+        let viewport_bind_group_layout = init_viewport_bind_group_layout(device);
+        let buffers_bind_group_layout = init_buffers_bind_group_layout(device);
 
-        let buffers_bind_group_layout =
-            device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
-                entries: &[
-                    wgpu::BindGroupLayoutEntry {
-                        binding: 0,
-                        visibility: wgpu::ShaderStages::FRAGMENT,
-                        ty: wgpu::BindingType::Texture {
-                            multisampled: false,
-                            view_dimension: wgpu::TextureViewDimension::D2,
-                            sample_type: wgpu::TextureSampleType::Float { filterable: true },
-                        },
-                        count: None,
-                    },
-                    wgpu::BindGroupLayoutEntry {
-                        binding: 1,
-                        visibility: wgpu::ShaderStages::FRAGMENT,
-                        ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
-                        count: None,
-                    },
-                    wgpu::BindGroupLayoutEntry {
-                        binding: 2,
-                        visibility: wgpu::ShaderStages::FRAGMENT,
-                        ty: wgpu::BindingType::Texture {
-                            multisampled: false,
-                            view_dimension: wgpu::TextureViewDimension::D2,
-                            sample_type: wgpu::TextureSampleType::Float { filterable: true },
-                        },
-                        count: None,
-                    },
-                    wgpu::BindGroupLayoutEntry {
-                        binding: 3,
-                        visibility: wgpu::ShaderStages::FRAGMENT,
-                        ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
-                        count: None,
-                    },
-                ],
-                label: None,
-            });
-
-        let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
-            label: None,
-            bind_group_layouts: &[&viewport_bind_group_layout, &buffers_bind_group_layout],
-            push_constant_ranges: &[],
-        });
-
-        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
-            label: None,
-            layout: Some(&pipeline_layout),
-            primitive: wgpu::PrimitiveState {
-                topology: wgpu::PrimitiveTopology::TriangleStrip,
-                ..Default::default()
-            },
-            vertex: wgpu::VertexState {
-                module: &device.create_shader_module(wgpu::ShaderModuleDescriptor {
-                    label: None,
-                    source: wgpu::ShaderSource::SpirV(Cow::from(&shaders::SPRITE_VERT[..])),
-                }),
-                entry_point: "main",
-                buffers: &[wgpu::VertexBufferLayout {
-                    array_stride: Self::VBO_STRIDE,
-                    step_mode: wgpu::VertexStepMode::Instance,
-                    attributes: &wgpu::vertex_attr_array![
-                        0 => Float32x2,
-                        1 => Float32x2,
-                        2 => Float32x2,
-                        3 => Float32x2,
-                        4 => Unorm8x4,
-                        5 => Uint32
-                    ],
-                }],
-            },
-            fragment: Some(wgpu::FragmentState {
-                module: &device.create_shader_module(wgpu::ShaderModuleDescriptor {
-                    label: None,
-                    source: wgpu::ShaderSource::SpirV(Cow::from(&shaders::SPRITE_FRAG[..])),
-                }),
-                entry_point: "main",
-                targets: &[Some(wgpu::ColorTargetState {
-                    format: swap_chain_format,
-                    blend: Some(wgpu::BlendState::ALPHA_BLENDING),
-                    write_mask: wgpu::ColorWrites::ALL,
-                })],
-            }),
-            depth_stencil: None,
-            multisample: wgpu::MultisampleState::default(),
-            multiview: None,
-        });
+        let pipeline = init_pipeline(
+            device,
+            &viewport_bind_group_layout,
+            &buffers_bind_group_layout,
+            swap_chain_format,
+        );
 
         let viewport_buffer = init_viewport_buffer(device);
         let viewport_bind_group =
@@ -142,6 +47,7 @@ impl Renderer {
             "/.tmp/test.png"
         )))
         .unwrap();
+
         let image_texture = init_image_texture(device, &test_image);
         let font_texture = init_font_texture(device);
 
@@ -152,11 +58,6 @@ impl Renderer {
             &font_texture,
         );
 
-        let mut font_data = Vec::<u8>::with_capacity(65536);
-        unsafe {
-            font_data.set_len(65536);
-        }
-
         _load_test_image(queue, &test_image, &image_texture);
 
         Renderer {
@@ -166,7 +67,7 @@ impl Renderer {
             pipeline,
             vbo,
             font_texture,
-            font_data: RefCell::new(font_data),
+            font_data: RefCell::new(_init_font_data_buffer()),
         }
     }
 
@@ -203,7 +104,7 @@ impl Renderer {
                     occlusion_query_set: None,
                 });
 
-                let mut canvas = Canvas::new(self, queue, render_pass);
+                let mut canvas = Canvas::new(self, device, queue, render_pass);
                 callback(&mut canvas);
             }
 
@@ -253,6 +154,10 @@ impl Renderer {
         );
     }
 
+    pub fn draw_sprites(&self, sprites: &[Sprite], vbo_offset: u64, queue: &Queue) {
+        queue.write_buffer(&self.vbo, vbo_offset, cast_slice(sprites));
+    }
+
     fn setup_viewport(&self, viewport: &ViewportParams, queue: &Queue) {
         queue.write_buffer(
             &self.viewport_buffer,
@@ -261,6 +166,8 @@ impl Renderer {
         );
     }
 }
+
+const VBO_STRIDE: wgpu::BufferAddress = size_of::<Sprite>() as wgpu::BufferAddress;
 
 fn init_viewport_buffer(device: &Device) -> Buffer {
     device.create_buffer(&wgpu::BufferDescriptor {
@@ -310,6 +217,22 @@ fn init_font_texture(device: &Device) -> Texture {
     })
 }
 
+fn init_viewport_bind_group_layout(device: &Device) -> wgpu::BindGroupLayout {
+    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        entries: &[wgpu::BindGroupLayoutEntry {
+            binding: 0,
+            visibility: wgpu::ShaderStages::VERTEX,
+            ty: wgpu::BindingType::Buffer {
+                ty: wgpu::BufferBindingType::Uniform,
+                has_dynamic_offset: false,
+                min_binding_size: None,
+            },
+            count: None,
+        }],
+        label: None,
+    })
+}
+
 fn init_viewport_bind_group(
     device: &Device,
     layout: &wgpu::BindGroupLayout,
@@ -321,6 +244,46 @@ fn init_viewport_bind_group(
             binding: 0,
             resource: buffer.as_entire_binding(),
         }],
+        label: None,
+    })
+}
+
+fn init_buffers_bind_group_layout(device: &Device) -> wgpu::BindGroupLayout {
+    device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+        entries: &[
+            wgpu::BindGroupLayoutEntry {
+                binding: 0,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Texture {
+                    multisampled: false,
+                    view_dimension: wgpu::TextureViewDimension::D2,
+                    sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                },
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 1,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 2,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Texture {
+                    multisampled: false,
+                    view_dimension: wgpu::TextureViewDimension::D2,
+                    sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                },
+                count: None,
+            },
+            wgpu::BindGroupLayoutEntry {
+                binding: 3,
+                visibility: wgpu::ShaderStages::FRAGMENT,
+                ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                count: None,
+            },
+        ],
         label: None,
     })
 }
@@ -369,6 +332,62 @@ fn init_buffers_bind_group(
     })
 }
 
+fn init_pipeline(
+    device: &Device,
+    viewport_bind_group_layout: &wgpu::BindGroupLayout,
+    buffers_bind_group_layout: &wgpu::BindGroupLayout,
+    swap_chain_format: wgpu::TextureFormat,
+) -> RenderPipeline {
+    let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+        label: None,
+        bind_group_layouts: &[&viewport_bind_group_layout, &buffers_bind_group_layout],
+        push_constant_ranges: &[],
+    });
+
+    device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        label: None,
+        layout: Some(&pipeline_layout),
+        primitive: wgpu::PrimitiveState {
+            topology: wgpu::PrimitiveTopology::TriangleStrip,
+            ..Default::default()
+        },
+        vertex: wgpu::VertexState {
+            module: &device.create_shader_module(wgpu::ShaderModuleDescriptor {
+                label: None,
+                source: wgpu::ShaderSource::SpirV(Cow::from(&shaders::SPRITE_VERT[..])),
+            }),
+            entry_point: "main",
+            buffers: &[wgpu::VertexBufferLayout {
+                array_stride: VBO_STRIDE,
+                step_mode: wgpu::VertexStepMode::Instance,
+                attributes: &wgpu::vertex_attr_array![
+                    0 => Float32x2,
+                    1 => Float32x2,
+                    2 => Float32x2,
+                    3 => Float32x2,
+                    4 => Unorm8x4,
+                    5 => Uint32
+                ],
+            }],
+        },
+        fragment: Some(wgpu::FragmentState {
+            module: &device.create_shader_module(wgpu::ShaderModuleDescriptor {
+                label: None,
+                source: wgpu::ShaderSource::SpirV(Cow::from(&shaders::SPRITE_FRAG[..])),
+            }),
+            entry_point: "main",
+            targets: &[Some(wgpu::ColorTargetState {
+                format: swap_chain_format,
+                blend: Some(wgpu::BlendState::ALPHA_BLENDING),
+                write_mask: wgpu::ColorWrites::ALL,
+            })],
+        }),
+        depth_stencil: None,
+        multisample: wgpu::MultisampleState::default(),
+        multiview: None,
+    })
+}
+
 fn init_vbo(device: &Device, size: wgpu::BufferAddress) -> Buffer {
     device.create_buffer(&wgpu::BufferDescriptor {
         size,
@@ -380,7 +399,7 @@ fn init_vbo(device: &Device, size: wgpu::BufferAddress) -> Buffer {
 
 fn _load_test_image(queue: &Queue, image: &DynamicImage, texture: &Texture) {
     let image_dimensions = image.dimensions();
-    let image_texture_size = Extent3d {
+    let image_texture_size = wgpu::Extent3d {
         width: image_dimensions.0,
         height: image_dimensions.1,
         depth_or_array_layers: 1,
@@ -402,4 +421,12 @@ fn _load_test_image(queue: &Queue, image: &DynamicImage, texture: &Texture) {
         },
         image_texture_size,
     );
+}
+
+fn _init_font_data_buffer() -> Vec<u8> {
+    let mut font_data = Vec::<u8>::with_capacity(65536);
+    unsafe {
+        font_data.set_len(65536);
+    }
+    font_data
 }

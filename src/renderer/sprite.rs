@@ -1,7 +1,7 @@
 use bytemuck::{Pod, Zeroable};
 
-use crate::gui::layout::Rect;
-use crate::gui::style::Color;
+use crate::layout::Rect;
+use crate::style::Color;
 
 #[repr(C)]
 #[derive(Copy, Clone, Pod, Zeroable)]

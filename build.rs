@@ -5,7 +5,7 @@ use std::{env, fs};
 
 use shaderc::{CompileOptions, Compiler, ShaderKind};
 
-const SRC_PREFIX: &str = "src/graphics/shaders/";
+const SRC_PREFIX: &str = "src/renderer/shaders/";
 
 fn compile_shader(src_path: &str, stage: ShaderKind) -> Vec<u32> {
     let src_path = Path::new(SRC_PREFIX).join(src_path);

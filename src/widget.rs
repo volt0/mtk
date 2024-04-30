@@ -1,6 +1,5 @@
-use crate::graphics::Canvas;
-
-use super::layout::{LayoutHint, Rect, Size, SizeConstraint};
+use crate::layout::{LayoutHint, Rect, Size, SizeConstraint};
+use crate::renderer::Canvas;
 
 pub type WidgetRef = Box<dyn Widget>;
 

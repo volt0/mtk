@@ -5,6 +5,7 @@ use bytemuck::{Pod, Zeroable};
 pub struct Color([u8; 4]);
 
 impl Color {
+    pub const BLACK: Color = Color([0, 0, 0, 255]);
     pub const RED: Color = Color([255, 0, 0, 255]);
     pub const GREEN: Color = Color([0, 255, 0, 255]);
     pub const BLUE: Color = Color([0, 0, 255, 255]);

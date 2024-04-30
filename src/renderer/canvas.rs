@@ -5,38 +5,31 @@ use bytemuck::cast_slice;
 use glyph_brush::ab_glyph::FontArc;
 use glyph_brush::{BrushAction, GlyphBrushBuilder, Section, Text};
 use num_traits::ToPrimitive;
-use wgpu::{Device, Queue, RenderPass};
+use wgpu::RenderPass;
 
-use crate::gui::layout::Rect;
-use crate::gui::style::Color;
+use crate::layout::Rect;
+use crate::renderer::Renderer;
+use crate::style::Color;
 
-use super::renderer::Renderer;
 use super::sprite::Sprite;
 
 pub struct Canvas<'a> {
     renderer: &'a Renderer,
-    queue: &'a Queue,
     render_pass: RenderPass<'a>,
     vbo_offset: Cell<u64>,
 }
 
 impl<'a> Canvas<'a> {
-    pub(super) fn new(
-        renderer: &'a Renderer,
-        device: &Device,
-        queue: &'a Queue,
-        render_pass: RenderPass<'a>,
-    ) -> Self {
-        let vbo = device.create_buffer(&wgpu::BufferDescriptor {
-            size: 0xffff,
-            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-            label: None,
-        });
+    pub(crate) fn new(renderer: &'a Renderer, render_pass: RenderPass<'a>) -> Self {
+        // let vbo = device.create_buffer(&wgpu::BufferDescriptor {
+        //     size: 0xffff,
+        //     usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+        //     mapped_at_creation: false,
+        //     label: None,
+        // });
 
         Canvas {
             renderer,
-            queue,
             render_pass,
             vbo_offset: Cell::new(0),
         }
@@ -59,7 +52,7 @@ impl<'a> Canvas<'a> {
                         rect.min[0]..rect.max[0],
                         rect.min[1]..rect.max[1],
                         tex_data,
-                        &self.queue,
+                        &self.renderer.queue,
                     )
                 },
                 |vertex_data| Sprite {
@@ -88,7 +81,7 @@ impl<'a> Canvas<'a> {
         let range = {
             let vbo_offset = self.vbo_offset.get();
             let vbo_len = vbo_offset + sprites.len().to_u64().unwrap();
-            self.queue.write_buffer(
+            self.renderer.queue.write_buffer(
                 &self.renderer.vbo,
                 vbo_offset * SIZEOF_SPRITE,
                 cast_slice(&sprites),

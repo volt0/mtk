@@ -6,41 +6,72 @@ use std::ops::Range;
 use std::slice;
 
 use bytemuck::cast_slice;
+use futures_lite::future::block_on;
 use image::{DynamicImage, GenericImageView};
-use wgpu::{Buffer, Color, Device, Queue, RenderPipeline, Surface, Texture};
+use wgpu::{Buffer, Device, Instance, Queue, RenderPipeline, Surface, Texture, TextureFormat};
+use winit::dpi::PhysicalSize;
 
-use crate::graphics::sprite::Sprite;
+pub use canvas::Canvas;
+pub(crate) use viewport::ViewportParams;
 
-use super::viewport::ViewportParams;
-use super::{shaders, Canvas};
+use crate::renderer::sprite::Sprite;
 
-pub(super) struct Renderer {
+mod canvas;
+mod shaders;
+mod sprite;
+mod viewport;
+
+pub(crate) struct Renderer {
+    device: Device,
+    queue: Queue,
+    surface: Surface,
+    surface_format: TextureFormat,
+
     viewport_buffer: Buffer,
-    pub(super) viewport_bind_group: wgpu::BindGroup,
-    pub(super) buffers_bind_group: wgpu::BindGroup,
-    pub(super) pipeline: RenderPipeline,
-    pub(super) vbo: Buffer,
+    pub(crate) viewport_bind_group: wgpu::BindGroup,
+    pub(crate) buffers_bind_group: wgpu::BindGroup,
+    pub(crate) pipeline: RenderPipeline,
+    pub(crate) vbo: Buffer,
     font_texture: Texture,
     font_data: RefCell<Vec<u8>>,
 }
 
 impl Renderer {
-    pub fn new(device: &Device, queue: &Queue, swap_chain_format: wgpu::TextureFormat) -> Self {
-        let viewport_bind_group_layout = init_viewport_bind_group_layout(device);
-        let buffers_bind_group_layout = init_buffers_bind_group_layout(device);
+    pub(crate) fn new(instance: &Instance, surface: Surface) -> Self {
+        let adapter_options = wgpu::RequestAdapterOptions {
+            compatible_surface: Some(&surface),
+            ..Default::default()
+        };
+        let adapter = block_on(instance.request_adapter(&adapter_options)).unwrap();
+
+        let device_descriptor = wgpu::DeviceDescriptor::default();
+        let (device, queue) = block_on(adapter.request_device(&device_descriptor, None)).unwrap();
+
+        let surface_caps = surface.get_capabilities(&adapter);
+        let surface_format = surface_caps
+            .formats
+            .iter()
+            .copied()
+            .find(|f| f.is_srgb())
+            .unwrap_or(surface_caps.formats[0]);
+
+        // =====
+
+        let viewport_bind_group_layout = init_viewport_bind_group_layout(&device);
+        let buffers_bind_group_layout = init_buffers_bind_group_layout(&device);
 
         let pipeline = init_pipeline(
-            device,
+            &device,
             &viewport_bind_group_layout,
             &buffers_bind_group_layout,
-            swap_chain_format,
+            surface_format,
         );
 
-        let viewport_buffer = init_viewport_buffer(device);
+        let viewport_buffer = init_viewport_buffer(&device);
         let viewport_bind_group =
-            init_viewport_bind_group(device, &viewport_bind_group_layout, &viewport_buffer);
+            init_viewport_bind_group(&device, &viewport_bind_group_layout, &viewport_buffer);
 
-        let vbo = init_vbo(device, 65536);
+        let vbo = init_vbo(&device, 65536);
 
         let test_image = image::load_from_memory(include_bytes!(concat!(
             env!("CARGO_MANIFEST_DIR"),
@@ -48,19 +79,23 @@ impl Renderer {
         )))
         .unwrap();
 
-        let image_texture = init_image_texture(device, &test_image);
-        let font_texture = init_font_texture(device);
+        let image_texture = init_image_texture(&device, &test_image);
+        let font_texture = init_font_texture(&device);
 
         let buffers_bind_group = init_buffers_bind_group(
-            device,
+            &device,
             &buffers_bind_group_layout,
             &image_texture,
             &font_texture,
         );
 
-        _load_test_image(queue, &test_image, &image_texture);
+        _load_test_image(&queue, &test_image, &image_texture);
 
         Renderer {
+            device,
+            queue,
+            surface,
+            surface_format,
             viewport_buffer,
             viewport_bind_group,
             buffers_bind_group,
@@ -71,23 +106,31 @@ impl Renderer {
         }
     }
 
-    pub fn render(
-        &self,
-        callback: impl FnOnce(&mut Canvas),
-        surface: &Surface,
-        viewport: &ViewportParams,
-        device: &Device,
-        queue: &Queue,
-    ) {
-        let frame = surface.get_current_texture().unwrap();
+    pub fn configure_surface(&self, size: PhysicalSize<u32>) {
+        self.surface.configure(
+            &self.device,
+            &wgpu::SurfaceConfiguration {
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+                format: self.surface_format,
+                width: size.width,
+                height: size.height,
+                present_mode: wgpu::PresentMode::Mailbox,
+                alpha_mode: wgpu::CompositeAlphaMode::Auto,
+                view_formats: vec![],
+            },
+        );
+    }
+
+    pub fn render(&self, callback: impl FnOnce(&mut Canvas), viewport: &ViewportParams) {
+        let frame = self.surface.get_current_texture().unwrap();
         {
             let view_descriptor = wgpu::TextureViewDescriptor::default();
             let view = frame.texture.create_view(&view_descriptor);
 
             let encoder_descriptor = wgpu::CommandEncoderDescriptor { label: None };
-            let mut encoder = device.create_command_encoder(&encoder_descriptor);
+            let mut encoder = self.device.create_command_encoder(&encoder_descriptor);
 
-            self.setup_viewport(viewport, queue);
+            self.setup_viewport(viewport);
             {
                 let render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                     label: None,
@@ -95,7 +138,7 @@ impl Renderer {
                         view: &view,
                         resolve_target: None,
                         ops: wgpu::Operations {
-                            load: wgpu::LoadOp::Clear(Color::BLACK),
+                            load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
                             store: wgpu::StoreOp::Store,
                         },
                     })],
@@ -104,12 +147,12 @@ impl Renderer {
                     occlusion_query_set: None,
                 });
 
-                let mut canvas = Canvas::new(self, device, queue, render_pass);
+                let mut canvas = Canvas::new(self, render_pass);
                 callback(&mut canvas);
             }
 
             let command_buffer = encoder.finish();
-            queue.submit(once(command_buffer));
+            self.queue.submit(once(command_buffer));
         }
         frame.present();
     }
@@ -154,12 +197,8 @@ impl Renderer {
         );
     }
 
-    pub fn draw_sprites(&self, sprites: &[Sprite], vbo_offset: u64, queue: &Queue) {
-        queue.write_buffer(&self.vbo, vbo_offset, cast_slice(sprites));
-    }
-
-    fn setup_viewport(&self, viewport: &ViewportParams, queue: &Queue) {
-        queue.write_buffer(
+    fn setup_viewport(&self, viewport: &ViewportParams) {
+        self.queue.write_buffer(
             &self.viewport_buffer,
             0,
             cast_slice(slice::from_ref(viewport)),

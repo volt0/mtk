@@ -39,21 +39,27 @@ pub(crate) struct Renderer {
 impl Renderer {
     pub(crate) fn new(instance: &Instance, surface: Surface) -> Self {
         let adapter_options = wgpu::RequestAdapterOptions {
-            compatible_surface: Some(&surface),
+            compatible_surface: None,
+            // compatible_surface: Some(&surface),
             ..Default::default()
         };
         let adapter = block_on(instance.request_adapter(&adapter_options)).unwrap();
+        dbg!(&adapter);
 
         let device_descriptor = wgpu::DeviceDescriptor::default();
         let (device, queue) = block_on(adapter.request_device(&device_descriptor, None)).unwrap();
+        dbg!(&device);
+        dbg!(&queue);
 
         let surface_caps = surface.get_capabilities(&adapter);
+        dbg!(&surface_caps);
         let surface_format = surface_caps
             .formats
             .iter()
             .copied()
             .find(|f| f.is_srgb())
             .unwrap_or(surface_caps.formats[0]);
+        dbg!(&surface_format);
 
         // =====
 
@@ -90,6 +96,8 @@ impl Renderer {
         );
 
         _load_test_image(&queue, &test_image, &image_texture);
+        
+        // panic!();
 
         Renderer {
             device,

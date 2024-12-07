@@ -35,55 +35,16 @@ impl<'a> Canvas<'a> {
         }
     }
 
+    const SIZEOF_SPRITE: u64 = size_of::<Sprite>() as u64;
+
     pub fn draw_rect(&mut self, rect: &Rect, color: Color) {
         let sprites = [Sprite::new_rect(rect, color)];
-        self.flush(&sprites);
-    }
-
-    pub fn draw_text(&mut self, rect: &Rect) {
-        let font = FontArc::try_from_slice(include_bytes!("../../.tmp/Jost-Regular.ttf")).unwrap();
-        let mut brush = GlyphBrushBuilder::using_font(font).build();
-        brush.queue(Section::default().add_text(Text::new("ABCD Lorem ipsum").with_scale(25.0)));
-
-        let result = brush
-            .process_queued(
-                |rect, tex_data| {
-                    self.renderer.update_font(
-                        rect.min[0]..rect.max[0],
-                        rect.min[1]..rect.max[1],
-                        tex_data,
-                        &self.renderer.queue,
-                    )
-                },
-                |vertex_data| Sprite {
-                    rect: Rect {
-                        x: rect.x + vertex_data.pixel_coords.min.x,
-                        y: rect.y + vertex_data.pixel_coords.min.y,
-                        width: vertex_data.pixel_coords.width(),
-                        height: vertex_data.pixel_coords.height(),
-                    },
-                    sprite_offset: [vertex_data.tex_coords.min.x, vertex_data.tex_coords.min.y],
-                    center_offset: [vertex_data.tex_coords.max.x, vertex_data.tex_coords.max.y],
-                    color: Color::WHITE,
-                    mode: 3,
-                },
-            )
-            .unwrap();
-
-        if let BrushAction::Draw(ref vertices) = result {
-            self.flush(vertices);
-        }
-    }
-
-    pub fn flush(&mut self, sprites: &[Sprite]) {
-        const SIZEOF_SPRITE: u64 = size_of::<Sprite>() as u64;
-
         let range = {
             let vbo_offset = self.vbo_offset.get();
             let vbo_len = vbo_offset + sprites.len().to_u64().unwrap();
             self.renderer.queue.write_buffer(
                 &self.renderer.vbo,
-                vbo_offset * SIZEOF_SPRITE,
+                vbo_offset * Self::SIZEOF_SPRITE,
                 cast_slice(&sprites),
             );
             self.vbo_offset.set(vbo_len);
@@ -98,5 +59,41 @@ impl<'a> Canvas<'a> {
             render_pass.set_vertex_buffer(0, self.renderer.vbo.slice(..));
             render_pass.draw(0..4, range);
         }
+    }
+
+    pub fn draw_text(&mut self, _rect: &Rect) {
+        unimplemented!()
+        // let font = FontArc::try_from_slice(include_bytes!("../../.tmp/Jost-Regular.ttf")).unwrap();
+        // let mut brush = GlyphBrushBuilder::using_font(font).build();
+        // brush.queue(Section::default().add_text(Text::new("ABCD Lorem ipsum").with_scale(25.0)));
+        //
+        // let result = brush
+        //     .process_queued(
+        //         |rect, tex_data| {
+        //             self.renderer.update_font(
+        //                 rect.min[0]..rect.max[0],
+        //                 rect.min[1]..rect.max[1],
+        //                 tex_data,
+        //                 &self.renderer.queue,
+        //             )
+        //         },
+        //         |vertex_data| Sprite {
+        //             rect: Rect {
+        //                 x: rect.x + vertex_data.pixel_coords.min.x,
+        //                 y: rect.y + vertex_data.pixel_coords.min.y,
+        //                 width: vertex_data.pixel_coords.width(),
+        //                 height: vertex_data.pixel_coords.height(),
+        //             },
+        //             sprite_offset: [vertex_data.tex_coords.min.x, vertex_data.tex_coords.min.y],
+        //             center_offset: [vertex_data.tex_coords.max.x, vertex_data.tex_coords.max.y],
+        //             color: Color::WHITE,
+        //             mode: 3,
+        //         },
+        //     )
+        //     .unwrap();
+        //
+        // if let BrushAction::Draw(ref vertices) = result {
+        //     self.flush(vertices);
+        // }
     }
 }

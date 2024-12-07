@@ -74,7 +74,6 @@ mod demo_widgets {
 
         fn paint(&self, canvas: &mut Canvas, rect: &Rect) {
             canvas.draw_rect(rect, self.0);
-            canvas.draw_text(rect);
         }
     }
 
@@ -101,7 +100,7 @@ fn main() {
     use mtk::style::Color;
 
     create_window(
-        Default::default(),
+        &Default::default(),
         create_demo_container(vec![
             create_demo_widget(Color::RED),
             // create_demo_widget(Color::YELLOW),

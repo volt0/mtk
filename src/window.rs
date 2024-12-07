@@ -3,7 +3,7 @@ use std::default::Default;
 use wgpu::Instance;
 use winit::dpi::PhysicalSize;
 use winit::event::{Event, WindowEvent};
-use winit::event_loop::EventLoopBuilder;
+use winit::event_loop::{EventLoopBuilder, EventLoopWindowTarget};
 use winit::window::WindowBuilder;
 
 use crate::layout::{Size, SizeConstraint};
@@ -14,7 +14,7 @@ use crate::widget::WidgetRef;
 #[derive(Default)]
 pub struct WindowConfig {}
 
-pub fn create_window(config: WindowConfig, root: WidgetRef) -> Window {
+pub fn create_window(config: &WindowConfig, root: WidgetRef) -> Window {
     _ = config;
 
     let event_loop = EventLoopBuilder::new().build();
@@ -22,23 +22,7 @@ pub fn create_window(config: WindowConfig, root: WidgetRef) -> Window {
         backends: wgpu::Backends::all(),
         ..Default::default()
     });
-
-    let inner = WindowBuilder::new()
-        .with_title("!!force_floating;")
-        .with_inner_size(PhysicalSize::new(800, 600))
-        .build(&event_loop)
-        .unwrap();
-
-    // let size = inner.inner_size();
-
-    let surface = unsafe { instance.create_surface(&inner).unwrap() };
-    let renderer = Renderer::new(&instance, surface);
-
-    let window = Window {
-        inner,
-        root,
-        renderer,
-    };
+    let window = Window::new(config, root, &event_loop, &instance);
 
     event_loop.run(move |event, _, control_flow| {
         control_flow.set_wait();
@@ -106,6 +90,30 @@ pub struct Window {
 }
 
 impl Window {
+    fn new(
+        config: &WindowConfig,
+        root: WidgetRef,
+        event_loop: &EventLoopWindowTarget<()>,
+        instance: &Instance,
+    ) -> Self {
+        _ = config;
+
+        let inner = WindowBuilder::new()
+            .with_title("!!force_floating;")
+            .with_inner_size(PhysicalSize::new(800, 600))
+            .build(&event_loop)
+            .unwrap();
+
+        let surface = unsafe { instance.create_surface(&inner).unwrap() };
+        let renderer = Renderer::new(instance, surface);
+
+        Window {
+            inner,
+            root,
+            renderer,
+        }
+    }
+
     pub(super) fn redraw(&self) {
         let scale_factor = self.inner.scale_factor();
         let size = self.inner.inner_size().to_logical(scale_factor);

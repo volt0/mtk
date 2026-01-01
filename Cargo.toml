@@ -2,7 +2,6 @@
 name = "mtk"
 version = "0.1.0"
 edition = "2021"
-build = "build.rs"
 
 [dependencies]
 cgmath = "0.18.0"
@@ -22,6 +21,3 @@ features = ["derive"]
 [dependencies.wgpu]
 version = "23.0.1"
 features = ["spirv"]
-
-[build-dependencies]
-shaderc = "0.8.3"

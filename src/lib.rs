@@ -1,5 +1,5 @@
 mod application;
-mod renderer;
+mod display;
 mod window;
 
 pub use self::application::Application;

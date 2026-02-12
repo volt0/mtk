@@ -3,8 +3,7 @@ use std::sync::Arc;
 use futures_lite::future::block_on;
 use winit::window::Window as NativeWindow;
 
-use super::pipeline::Pipeline;
-use crate::window::WindowSize;
+use super::pipeline::{InstanceRaw, Pipeline};
 
 pub struct Context {
     device: wgpu::Device,
@@ -12,10 +11,11 @@ pub struct Context {
     surface: wgpu::Surface<'static>,
     surface_format: wgpu::TextureFormat,
     pipeline: Pipeline,
+    instance_buffer: wgpu::Buffer,
 }
 
 impl Context {
-    pub(crate) fn new(native_window: &Arc<NativeWindow>) -> Self {
+    pub fn new(native_window: &Arc<NativeWindow>) -> Self {
         let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor::default());
         let adapter = block_on(async {
             instance
@@ -35,16 +35,27 @@ impl Context {
                 .unwrap()
         });
 
-        let size = native_window.inner_size().to_logical(1.0);
-        let pipeline = Pipeline::new(size, &surface_format, &device);
+        let physical_size = native_window.inner_size();
+        let logical_size = physical_size.to_logical(1.0);
+        let pipeline = Pipeline::new(logical_size, &surface_format, &device);
 
-        Context {
+        let instance_buffer = device.create_buffer(&wgpu::BufferDescriptor {
+            label: Some("1"),
+            size: size_of::<InstanceRaw>() as wgpu::BufferAddress,
+            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
+            mapped_at_creation: false,
+        });
+
+        let render_context = Context {
             surface,
             surface_format,
             device,
             queue,
             pipeline,
-        }
+            instance_buffer,
+        };
+        render_context.resize(physical_size.width, physical_size.height);
+        render_context
     }
 
     pub fn render(&self) {
@@ -60,13 +71,23 @@ impl Context {
                 ..Default::default()
             });
 
+        let instance_data = [InstanceRaw {
+            position: [100.0, 100.0],
+        }];
+
         let mut encoder = self.device.create_command_encoder(&Default::default());
-        self.pipeline.render(&view, &mut encoder);
+        self.queue.write_buffer(
+            &self.instance_buffer,
+            0,
+            bytemuck::cast_slice(&instance_data),
+        );
+        self.pipeline
+            .render(&view, &mut encoder, &self.instance_buffer);
         self.queue.submit([encoder.finish()]);
         surface_texture.present();
     }
 
-    pub fn resize(&self, size: &WindowSize) {
+    pub fn resize(&self, width: u32, height: u32) {
         self.surface.configure(
             &self.device,
             &wgpu::SurfaceConfiguration {
@@ -74,8 +95,8 @@ impl Context {
                 format: self.surface_format,
                 view_formats: vec![self.surface_format.add_srgb_suffix()],
                 alpha_mode: wgpu::CompositeAlphaMode::Auto,
-                width: size.width,
-                height: size.height,
+                width,
+                height,
                 desired_maximum_frame_latency: 2,
                 present_mode: wgpu::PresentMode::AutoVsync,
             },

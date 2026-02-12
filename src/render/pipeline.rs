@@ -2,9 +2,10 @@ use bytemuck::{Pod, Zeroable};
 use wgpu::util::DeviceExt;
 use winit::dpi::LogicalSize;
 
+use crate::render::pipeline_uniform::PipelineUniform;
+
 pub struct Pipeline {
     render_pipeline: wgpu::RenderPipeline,
-    instance_buffer: wgpu::Buffer,
     uniform_bind_group: wgpu::BindGroup,
 }
 
@@ -55,7 +56,7 @@ impl Pipeline {
                         attributes: &[wgpu::VertexAttribute {
                             offset: 0,
                             shader_location: 0,
-                            format: wgpu::VertexFormat::Float32x4,
+                            format: wgpu::VertexFormat::Float32x2,
                         }],
                     }],
                 },
@@ -89,16 +90,6 @@ impl Pipeline {
             })
         };
 
-        let instance_data = [InstanceRaw {
-            position: [0.0, 0.0, 0.0, 0.0],
-        }];
-
-        let instance_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
-            label: None,
-            contents: bytemuck::cast_slice(&instance_data),
-            usage: wgpu::BufferUsages::VERTEX,
-        });
-
         let uniform = PipelineUniform::new(size);
         let uniform_buffer = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: None,
@@ -117,12 +108,16 @@ impl Pipeline {
 
         Pipeline {
             render_pipeline,
-            instance_buffer,
             uniform_bind_group,
         }
     }
 
-    pub fn render(&self, view: &wgpu::TextureView, encoder: &mut wgpu::CommandEncoder) {
+    pub fn render(
+        &self,
+        view: &wgpu::TextureView,
+        encoder: &mut wgpu::CommandEncoder,
+        instance_buffer: &wgpu::Buffer,
+    ) {
         let mut render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: None,
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
@@ -139,7 +134,7 @@ impl Pipeline {
             occlusion_query_set: None,
         });
         render_pass.set_pipeline(&self.render_pipeline);
-        render_pass.set_vertex_buffer(0, self.instance_buffer.slice(..));
+        render_pass.set_vertex_buffer(0, instance_buffer.slice(..));
         render_pass.set_bind_group(0, &self.uniform_bind_group, &[]);
         render_pass.draw(0..4, 0..1);
     }
@@ -147,19 +142,6 @@ impl Pipeline {
 
 #[repr(C)]
 #[derive(Copy, Clone, Pod, Zeroable)]
-struct InstanceRaw {
-    position: [f32; 4],
-}
-
-#[repr(C)]
-#[derive(Copy, Clone, Pod, Zeroable)]
-struct PipelineUniform {
-    proj: [[f32; 4]; 4],
-}
-
-impl PipelineUniform {
-    pub fn new(size: LogicalSize<f32>) -> Self {
-        let proj = cgmath::ortho(0.0, size.width, size.height, 0.0, 1.0, 0.0);
-        PipelineUniform { proj: proj.into() }
-    }
+pub struct InstanceRaw {
+    pub position: [f32; 2],
 }

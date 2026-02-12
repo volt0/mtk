@@ -1,46 +1,40 @@
 use std::cell::Cell;
 use std::sync::Arc;
 
-use winit::event_loop::ActiveEventLoop;
-use winit::window::Window as NativeWindow;
-
-use crate::display::DisplayContext;
+use crate::render::RenderContext;
 
 pub type WindowSize = winit::dpi::PhysicalSize<u32>;
+pub type NativeWindow = winit::window::Window;
 
 pub struct Window {
     native_window: Arc<NativeWindow>,
-    display_context: DisplayContext,
+    render_context: RenderContext,
     size: Cell<WindowSize>,
 }
 
 impl Window {
-    pub(crate) fn new(event_loop: &ActiveEventLoop) -> Self {
-        let native_window = Arc::new(
-            event_loop
-                .create_window(NativeWindow::default_attributes())
-                .unwrap(),
-        );
-
+    pub fn new(native_window: NativeWindow) -> Self {
         let size = native_window.inner_size();
-        let display_context = DisplayContext::new(&native_window);
-        display_context.resize(&size);
+        let native_window = Arc::new(native_window);
+        let render_context = RenderContext::new(&native_window);
+
         native_window.request_redraw();
 
         Window {
             native_window,
-            display_context,
+            render_context,
             size: Cell::new(size),
         }
     }
 
-    pub(crate) fn resize(&self, new_size: WindowSize) {
+    pub fn resize(&self, new_size: WindowSize) {
         self.size.set(new_size);
-        self.display_context.resize(&new_size);
+        self.render_context.resize(new_size.width, new_size.height);
         self.native_window.request_redraw()
     }
 
-    pub(crate) fn render(&self) {
-        self.display_context.render();
+    #[inline(always)]
+    pub fn render(&self) {
+        self.render_context.render();
     }
 }

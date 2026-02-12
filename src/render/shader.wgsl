@@ -1,5 +1,5 @@
 struct InstanceInput {
-    @location(0) position: vec4<f32>,
+    @location(0) position: vec2<f32>,
 }
 
 struct VertexOutput {
@@ -24,10 +24,10 @@ fn vs_main(
     @builtin(vertex_index) vertex_index: u32,
     instance: InstanceInput,
 ) -> VertexOutput {
-    let position = vertices[vertex_index] * 100.;
+    let vertex_position = vertices[vertex_index] * 100.;
 
     var out: VertexOutput;
-    out.position = camera.proj * (vec4<f32>(position, 0.0, 1.0) + instance.position);
+    out.position = camera.proj * (vec4<f32>(vertex_position + instance.position, 0.0, 1.0));
     return out;
 }
 

@@ -39,8 +39,8 @@ impl Pipeline {
             let render_pipeline_layout =
                 device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
                     label: None,
-                    bind_group_layouts: &[&uniform_bind_group_layout],
-                    push_constant_ranges: &[],
+                    bind_group_layouts: &[Some(&uniform_bind_group_layout)],
+                    immediate_size: 0,
                 });
 
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -85,7 +85,7 @@ impl Pipeline {
                     alpha_to_coverage_enabled: false,
                 },
                 depth_stencil: None,
-                multiview: None,
+                multiview_mask: None,
                 cache: None,
             })
         };
@@ -132,6 +132,7 @@ impl Pipeline {
             depth_stencil_attachment: None,
             timestamp_writes: None,
             occlusion_query_set: None,
+            multiview_mask: None,
         });
         render_pass.set_pipeline(&self.render_pipeline);
         render_pass.set_vertex_buffer(0, instance_buffer.slice(..));

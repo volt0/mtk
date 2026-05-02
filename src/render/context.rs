@@ -1,105 +1,67 @@
-use std::sync::Arc;
-
 use futures_lite::future::block_on;
-use winit::window::Window as NativeWindow;
+use std::sync::Arc;
+use winit::event_loop::OwnedDisplayHandle;
 
-use super::pipeline::{InstanceRaw, Pipeline};
+use crate::window::NativeWindow;
 
-pub struct Context {
+pub struct RenderContext {
+    instance: wgpu::Instance,
     device: wgpu::Device,
     queue: wgpu::Queue,
-    surface: wgpu::Surface<'static>,
-    surface_format: wgpu::TextureFormat,
-    pipeline: Pipeline,
-    instance_buffer: wgpu::Buffer,
+    adapter: wgpu::Adapter,
 }
 
-impl Context {
-    pub fn new(native_window: &Arc<NativeWindow>) -> Self {
-        let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor::default());
-        let adapter = block_on(async {
-            instance
+impl RenderContext {
+    pub fn new(display: OwnedDisplayHandle) -> Self {
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_with_display_handle(
+            Box::new(display),
+        ));
+
+        block_on(async {
+            let adapter = instance
                 .request_adapter(&wgpu::RequestAdapterOptions::default())
                 .await
-                .unwrap()
-        });
+                .unwrap();
 
-        let surface = instance.create_surface(native_window.clone()).unwrap();
-        let surface_capabilities = surface.get_capabilities(&adapter);
-        let surface_format = surface_capabilities.formats[0];
-
-        let (device, queue) = block_on(async {
-            adapter
+            let (device, queue) = adapter
                 .request_device(&wgpu::DeviceDescriptor::default())
                 .await
-                .unwrap()
-        });
+                .unwrap();
 
-        let physical_size = native_window.inner_size();
-        let logical_size = physical_size.to_logical(1.0);
-        let pipeline = Pipeline::new(logical_size, &surface_format, &device);
-
-        let instance_buffer = device.create_buffer(&wgpu::BufferDescriptor {
-            label: Some("1"),
-            size: size_of::<InstanceRaw>() as wgpu::BufferAddress,
-            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
-
-        let render_context = Context {
-            surface,
-            surface_format,
-            device,
-            queue,
-            pipeline,
-            instance_buffer,
-        };
-        render_context.resize(physical_size.width, physical_size.height);
-        render_context
+            Self {
+                adapter,
+                instance,
+                device,
+                queue,
+            }
+        })
     }
 
-    pub fn render(&self) {
-        let surface_texture = self
-            .surface
-            .get_current_texture()
-            .expect("failed to acquire next swapchain texture");
+    pub fn create_surface(&self, native_window: Arc<NativeWindow>) -> wgpu::Surface<'static> {
+        self.instance.create_surface(native_window).unwrap()
+    }
 
-        let view = surface_texture
-            .texture
-            .create_view(&wgpu::TextureViewDescriptor {
-                format: Some(self.surface_format.add_srgb_suffix()),
-                ..Default::default()
-            });
+    pub fn get_surface_format(&self, surface: &wgpu::Surface) -> wgpu::TextureFormat {
+        surface.get_capabilities(&self.adapter).formats[0]
+    }
 
-        let instance_data = [InstanceRaw {
-            position: [100.0, 100.0],
-        }];
+    pub fn configure_surface(&self, surface: &wgpu::Surface, config: &wgpu::SurfaceConfiguration) {
+        surface.configure(&self.device, config);
+    }
 
-        let mut encoder = self.device.create_command_encoder(&Default::default());
-        self.queue.write_buffer(
-            &self.instance_buffer,
-            0,
-            bytemuck::cast_slice(&instance_data),
-        );
-        self.pipeline
-            .render(&view, &mut encoder, &self.instance_buffer);
+    pub fn create_encoder(&self) -> wgpu::CommandEncoder {
+        self.device.create_command_encoder(&Default::default())
+    }
+
+    pub fn submit_encoder(&self, encoder: wgpu::CommandEncoder) {
         self.queue.submit([encoder.finish()]);
-        surface_texture.present();
     }
 
-    pub fn resize(&self, width: u32, height: u32) {
-        self.surface.configure(
-            &self.device,
-            &wgpu::SurfaceConfiguration {
-                usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
-                format: self.surface_format,
-                view_formats: vec![self.surface_format.add_srgb_suffix()],
-                alpha_mode: wgpu::CompositeAlphaMode::Auto,
-                width,
-                height,
-                desired_maximum_frame_latency: 2,
-                present_mode: wgpu::PresentMode::AutoVsync,
-            },
-        );
+    pub fn device(&self) -> &wgpu::Device {
+        &self.device
+    }
+
+    pub fn queue(&self) -> &wgpu::Queue {
+        &self.queue
     }
 }

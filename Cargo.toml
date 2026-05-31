@@ -6,7 +6,7 @@ license = "BSD-3"
 
 [dependencies]
 cgmath = "0.18.0"
-futures-lite = "2.0.1"
+pollster = "0.4.0"
 winit = "0.30.13"
 
 #glyph_brush = "0.7.8"

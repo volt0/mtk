@@ -1,94 +1,84 @@
-use std::rc::Rc;
-use std::sync::{Arc, Weak};
+use std::sync::Arc;
 
-use crate::application::Application;
-use crate::render::context::RenderContext;
-use crate::render::pipeline::{InstanceRaw, Pipeline};
+use winit::dpi::PhysicalSize;
+use winit::event_loop::OwnedDisplayHandle;
 
-pub type WindowSize = winit::dpi::PhysicalSize<u32>;
+use crate::renderer::Renderer;
+
 pub type NativeWindow = winit::window::Window;
 
 pub struct Window {
-    app: Rc<Application>,
-    native_window: Weak<NativeWindow>,
+    instance: wgpu::Instance,
+    native_window: Arc<NativeWindow>,
+    size: PhysicalSize<u32>,
+    device: wgpu::Device,
+    queue: wgpu::Queue,
+    surface: wgpu::Surface<'static>,
+    surface_format: wgpu::TextureFormat,
+    renderer: Renderer,
 }
 
 impl Window {
-    pub(crate) fn new(app: Rc<Application>, native_window: &Arc<NativeWindow>) -> Rc<Self> {
-        let native_window = Arc::downgrade(native_window);
-        Rc::new(Self { app, native_window })
-    }
+    pub async fn new(display: OwnedDisplayHandle, native_window: Arc<NativeWindow>) -> Window {
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_with_display_handle(
+            Box::new(display),
+        ));
 
-    pub fn set_title(&self, title: &str) {
-        self.native_window().set_title(title);
-    }
+        let adapter = instance
+            .request_adapter(&wgpu::RequestAdapterOptions::default())
+            .await
+            .unwrap();
 
-    #[inline]
-    pub fn application(&self) -> &Rc<Application> {
-        &self.app
-    }
+        let (device, queue) = adapter
+            .request_device(&wgpu::DeviceDescriptor::default())
+            .await
+            .unwrap();
 
-    #[inline]
-    fn native_window(&self) -> Arc<NativeWindow> {
-        self.native_window.upgrade().expect("Window was dropped")
-    }
-}
+        let surface = instance.create_surface(native_window.clone()).unwrap();
+        let surface_caps = surface.get_capabilities(&adapter);
+        let surface_format = surface_caps.formats[0];
 
-pub struct WindowBackend {
-    native_window: Arc<NativeWindow>,
-    size: WindowSize,
-    surface: wgpu::Surface<'static>,
-    surface_format: wgpu::TextureFormat,
-    pipeline: Pipeline,
-    instance_buffer: wgpu::Buffer,
-}
+        let renderer = Renderer::new(&device, surface_format.clone());
+        renderer.update_buffer(&queue);
 
-impl WindowBackend {
-    pub fn new(native_window: Arc<NativeWindow>, context: &RenderContext) -> Self {
-        let size = native_window.inner_size();
-        let logical_size = size.to_logical(1.0);
-
-        let instance_buffer = context.device().create_buffer(&wgpu::BufferDescriptor {
-            label: None,
-            size: size_of::<InstanceRaw>() as wgpu::BufferAddress,
-            usage: wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::COPY_DST,
-            mapped_at_creation: false,
-        });
-
-        let surface = context.create_surface(native_window.clone());
-        let surface_format = context.get_surface_format(&surface);
-
-        let pipeline = Pipeline::new(logical_size, &surface_format, context.device());
-        let window = Self {
+        let window = Window {
+            size: native_window.inner_size(),
+            instance,
             native_window,
-            size,
+            device,
+            queue,
             surface,
             surface_format,
-            pipeline,
-            instance_buffer,
+            renderer,
         };
-        window.configure_surface(context);
+        window.configure_surface();
         window
     }
 
-    pub fn resize(&mut self, context: &RenderContext, new_size: WindowSize) {
-        self.size = new_size;
-        self.configure_surface(context);
+    pub fn request_redraw(&self) {
+        self.native_window.request_redraw();
     }
 
-    pub fn render(&mut self, context: &RenderContext) {
+    pub fn resize(&mut self, size: PhysicalSize<u32>) {
+        self.size = size;
+        self.renderer.resize(&self.size, &self.queue);
+        self.configure_surface();
+    }
+
+    pub fn render(&mut self) {
         let surface_texture = match self.surface.get_current_texture() {
             wgpu::CurrentSurfaceTexture::Success(texture) => texture,
-            wgpu::CurrentSurfaceTexture::Occluded | wgpu::CurrentSurfaceTexture::Timeout => {
-                return;
-            }
+            wgpu::CurrentSurfaceTexture::Occluded | wgpu::CurrentSurfaceTexture::Timeout => return,
             wgpu::CurrentSurfaceTexture::Suboptimal(_) | wgpu::CurrentSurfaceTexture::Outdated => {
-                self.configure_surface(context);
+                self.configure_surface();
                 return;
             }
             wgpu::CurrentSurfaceTexture::Lost => {
-                self.surface = context.create_surface(self.native_window.clone());
-                self.configure_surface(context);
+                self.surface = self
+                    .instance
+                    .create_surface(self.native_window.clone())
+                    .unwrap();
+                self.configure_surface();
                 return;
             }
             wgpu::CurrentSurfaceTexture::Validation => {
@@ -102,42 +92,24 @@ impl WindowBackend {
                 ..Default::default()
             });
 
-        {
-            let mut encoder = context.create_encoder();
-
-            let instance_data = [InstanceRaw {
-                position: [100.0, 100.0],
-            }];
-
-            context.queue().write_buffer(
-                &self.instance_buffer,
-                0,
-                bytemuck::cast_slice(&instance_data),
-            );
-
-            self.pipeline
-                .render(&texture_view, &mut encoder, &self.instance_buffer);
-
-            context.submit_encoder(encoder);
-        }
-
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        self.renderer.render(&mut encoder, &texture_view);
+        self.queue.submit([encoder.finish()]);
         self.native_window.pre_present_notify();
         surface_texture.present();
     }
 
-    fn configure_surface(&self, context: &RenderContext) {
-        context.configure_surface(
-            &self.surface,
-            &wgpu::SurfaceConfiguration {
-                format: self.surface_format,
-                width: self.size.width,
-                height: self.size.height,
-                alpha_mode: wgpu::CompositeAlphaMode::Auto,
-                desired_maximum_frame_latency: 2,
-                present_mode: wgpu::PresentMode::AutoVsync,
-                usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
-                view_formats: vec![],
-            },
-        );
+    fn configure_surface(&self) {
+        let surface_config = wgpu::SurfaceConfiguration {
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            format: self.surface_format,
+            view_formats: vec![],
+            alpha_mode: wgpu::CompositeAlphaMode::Auto,
+            width: self.size.width,
+            height: self.size.height,
+            desired_maximum_frame_latency: 2,
+            present_mode: wgpu::PresentMode::AutoVsync,
+        };
+        self.surface.configure(&self.device, &surface_config);
     }
 }

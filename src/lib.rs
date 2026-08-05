@@ -1,4 +1,5 @@
 mod application;
+mod graphics;
 mod renderer;
 mod window;
 

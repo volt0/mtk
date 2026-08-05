@@ -1,7 +1,13 @@
+use std::sync::Arc;
+
 use bytemuck::{Pod, Zeroable};
 use winit::dpi::{LogicalSize, PhysicalSize};
 
+use crate::graphics::GraphicsContext;
+
 pub struct Renderer {
+    surface: wgpu::Surface<'static>,
+    surface_format: wgpu::TextureFormat,
     pipeline: wgpu::RenderPipeline,
     bind_group: wgpu::BindGroup,
     uniform_buffer: wgpu::Buffer,
@@ -9,7 +15,11 @@ pub struct Renderer {
 }
 
 impl Renderer {
-    pub fn new(device: &wgpu::Device, surface_format: wgpu::TextureFormat) -> Self {
+    pub fn new(
+        surface: wgpu::Surface<'static>,
+        surface_format: wgpu::TextureFormat,
+        device: &wgpu::Device,
+    ) -> Self {
         let uniform_buffer = device.create_buffer(&wgpu::BufferDescriptor {
             label: None,
             size: size_of::<RawUniform>() as u64,
@@ -105,11 +115,88 @@ impl Renderer {
         });
 
         Self {
+            surface,
+            surface_format,
             pipeline,
             bind_group,
             uniform_buffer,
             sprites_buffer,
         }
+    }
+
+    pub fn resize(&self, size: &PhysicalSize<u32>, graphics_context: &GraphicsContext) {
+        let uniform = RawUniform::new(size.to_logical(1.0));
+        graphics_context.queue.write_buffer(
+            &self.uniform_buffer,
+            0,
+            bytemuck::cast_slice(&[uniform]),
+        );
+        self.configure_surface(size, graphics_context);
+    }
+
+    pub fn render(
+        &mut self,
+        window: &Arc<winit::window::Window>,
+        size: &PhysicalSize<u32>,
+        graphics_context: &GraphicsContext,
+    ) {
+        let mut encoder = graphics_context
+            .device
+            .create_command_encoder(&Default::default());
+
+        let surface_texture = match self.surface.get_current_texture() {
+            wgpu::CurrentSurfaceTexture::Success(texture) => texture,
+            wgpu::CurrentSurfaceTexture::Occluded | wgpu::CurrentSurfaceTexture::Timeout => return,
+            wgpu::CurrentSurfaceTexture::Suboptimal(_) | wgpu::CurrentSurfaceTexture::Outdated => {
+                self.configure_surface(size, graphics_context);
+                return;
+            }
+            wgpu::CurrentSurfaceTexture::Lost => {
+                self.surface = graphics_context
+                    .instance
+                    .create_surface(window.clone())
+                    .unwrap();
+                self.configure_surface(size, graphics_context);
+                return;
+            }
+            wgpu::CurrentSurfaceTexture::Validation => {
+                unreachable!("No error scope registered, so validation errors will panic")
+            }
+        };
+
+        let view = surface_texture
+            .texture
+            .create_view(&wgpu::TextureViewDescriptor {
+                ..Default::default()
+            });
+
+        {
+            let mut render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: None,
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &view,
+                    depth_slice: None,
+                    resolve_target: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+                multiview_mask: None,
+            });
+
+            render_pass.set_pipeline(&self.pipeline);
+            render_pass.set_vertex_buffer(0, self.sprites_buffer.slice(..));
+            render_pass.set_bind_group(0, &self.bind_group, &[]);
+            render_pass.draw(0..4, 0..1);
+        }
+
+        graphics_context.queue.submit([encoder.finish()]);
+        window.pre_present_notify();
+        surface_texture.present();
     }
 
     pub fn update_buffer(&self, queue: &wgpu::Queue) {
@@ -122,33 +209,19 @@ impl Renderer {
         );
     }
 
-    pub fn resize(&self, size: &PhysicalSize<u32>, queue: &wgpu::Queue) {
-        let uniform = RawUniform::new(size.to_logical(1.0));
-        queue.write_buffer(&self.uniform_buffer, 0, bytemuck::cast_slice(&[uniform]));
-    }
-
-    pub fn render(&self, encoder: &mut wgpu::CommandEncoder, view: &wgpu::TextureView) {
-        let mut render_pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-            label: None,
-            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
-                view,
-                depth_slice: None,
-                resolve_target: None,
-                ops: wgpu::Operations {
-                    load: wgpu::LoadOp::Clear(wgpu::Color::BLACK),
-                    store: wgpu::StoreOp::Store,
-                },
-            })],
-            depth_stencil_attachment: None,
-            timestamp_writes: None,
-            occlusion_query_set: None,
-            multiview_mask: None,
-        });
-
-        render_pass.set_pipeline(&self.pipeline);
-        render_pass.set_vertex_buffer(0, self.sprites_buffer.slice(..));
-        render_pass.set_bind_group(0, &self.bind_group, &[]);
-        render_pass.draw(0..4, 0..1);
+    pub fn configure_surface(&self, size: &PhysicalSize<u32>, graphics_context: &GraphicsContext) {
+        let surface_config = wgpu::SurfaceConfiguration {
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT,
+            format: self.surface_format,
+            view_formats: vec![],
+            alpha_mode: wgpu::CompositeAlphaMode::Auto,
+            width: size.width,
+            height: size.height,
+            desired_maximum_frame_latency: 2,
+            present_mode: wgpu::PresentMode::AutoVsync,
+        };
+        self.surface
+            .configure(&graphics_context.device, &surface_config);
     }
 }
 
